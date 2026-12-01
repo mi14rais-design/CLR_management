@@ -13,7 +13,7 @@ Rules shared by every figure (see constants.py):
 from datetime import date, timedelta
 
 from src.dashboard.constants import (
-    BAD_RANGE, LATE_CANCEL_HOURS, OPEN_HOURS_PER_DAY, OPENING_HOUR, READING_WEEK, RESOURCE_TYPES,
+    BAD_RANGE, CLOSING_HOUR, LATE_CANCEL_HOURS, OPEN_HOURS_PER_DAY, OPENING_HOUR, READING_WEEK, RESOURCE_TYPES,
 )
 
 EXPORT_COLUMNS = ("booking ID", "resource", "resource type", "start", "end", "status",
@@ -50,9 +50,11 @@ def days_in_range(d_from, d_to):
     return (d_to - d_from).days + 1
 
 
-# The first and last day that have any booking, or None when there are none.
+# The first and last day with a (non-cancelled) booking, or None when there are none.
 def default_range(conn):
-    row = conn.execute("SELECT min(start_at)::date AS first, max(start_at)::date AS last FROM bookings").fetchone()
+    row = conn.execute(
+        "SELECT min(start_at)::date AS first, max(start_at)::date AS last FROM bookings WHERE status <> 'cancelled'"
+    ).fetchone()
     return None if row["first"] is None else (row["first"], row["last"])
 
 
@@ -162,9 +164,11 @@ def weekly_trend(conn, d_from, d_to, resource_id=None):
     return weeks
 
 
-# Monday of the reading week: week READING_WEEK, counting the earliest booking's week as 1.
+# Monday of the reading week: week READING_WEEK, counting the earliest (non-cancelled) booking's week as 1.
 def reading_week_start(conn):
-    first = conn.execute("SELECT date_trunc('week', min(start_at))::date AS w FROM bookings").fetchone()["w"]
+    first = conn.execute(
+        "SELECT date_trunc('week', min(start_at))::date AS w FROM bookings WHERE status <> 'cancelled'"
+    ).fetchone()["w"]
     return None if first is None else first + timedelta(weeks=READING_WEEK - 1)
 
 
@@ -177,9 +181,11 @@ def heatmap(conn, d_from, d_to):
                COUNT(*) AS bookings
         FROM bookings b
         WHERE b.status <> 'cancelled' AND {RANGE}
+          -- only opening hours have a column; anything else (bad data) is left out
+          AND EXTRACT(HOUR FROM b.start_at) >= %(open)s AND EXTRACT(HOUR FROM b.start_at) < %(close)s
         GROUP BY 1, 2
         """,
-        _params(d_from, d_to),
+        _params(d_from, d_to, open=OPENING_HOUR, close=CLOSING_HOUR),
     ).fetchall()
     grid = [[0] * OPEN_HOURS_PER_DAY for _ in DAY_NAMES]
     for r in rows:
