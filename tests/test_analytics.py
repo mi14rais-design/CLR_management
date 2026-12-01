@@ -216,3 +216,28 @@ def test_user_card_has_role_and_department_name(conn):
     uid = conn.execute("SELECT id FROM users WHERE university_id = 's1000001'").fetchone()["id"]
     card = a.user_card(conn, uid)
     assert card == {"full_name": "Alex Morgan", "role": "admin", "department": "Library and Learning Resources"}
+
+
+# ---------------------------------------------------------------- review fixes
+def _insert_booking(conn, start, end, status="confirmed"):
+    """Add a booking for Seminar Pod B (which has none) by the first student; rolled back after the test."""
+    resource = conn.execute("SELECT id FROM resources WHERE name = 'Seminar Pod B'").fetchone()["id"]
+    user = conn.execute("SELECT id FROM users WHERE role = 'student' ORDER BY id LIMIT 1").fetchone()["id"]
+    conn.execute(
+        "INSERT INTO bookings (user_id, resource_id, status, start_at, end_at) VALUES (%s, %s, %s, %s, %s)",
+        (user, resource, status, start, end),
+    )
+
+
+def test_cancelled_rows_do_not_move_term_start_or_reading_week(conn):
+    _insert_booking(conn, "2026-09-28 10:00", "2026-09-28 11:00", status="cancelled")
+    assert a.default_range(conn) == (FROM, TO)
+    assert a.reading_week_start(conn) == date(2026, 11, 9)
+
+
+def test_heatmap_ignores_bookings_outside_opening_hours(conn):
+    _insert_booking(conn, "2026-10-06 07:00", "2026-10-06 08:00")
+    _insert_booking(conn, "2026-10-06 21:00", "2026-10-06 22:00")
+    grid = a.heatmap(conn, FROM, TO)
+    assert sum(map(sum, grid)) == 887        # neither booking lands in a cell
+    assert grid[1][-1] == 0                  # nothing wrapped into Tue 20:00
