@@ -209,3 +209,10 @@ def test_export_has_every_row_in_range_and_no_names(conn):
                              "status", "attendees", "course or role"]
     names = {r["full_name"] for r in conn.execute("SELECT full_name FROM users").fetchall()}
     assert not any(str(v) in names for row in rows for v in row.values())
+
+
+# ---------------------------------------------------------------- user card
+def test_user_card_has_role_and_department_name(conn):
+    uid = conn.execute("SELECT id FROM users WHERE university_id = 's1000001'").fetchone()["id"]
+    card = a.user_card(conn, uid)
+    assert card == {"full_name": "Alex Morgan", "role": "admin", "department": "Library and Learning Resources"}
