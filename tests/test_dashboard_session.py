@@ -30,11 +30,11 @@ def test_valid_admin_session_returns_user(database_ready, session_file, conn):
 
 
 def test_expired_session_returns_none(database_ready, session_file, conn):
-    cli.save_session(_user_id(conn, "s1000001"))
-    data = json.loads(session_file.read_text())
-    data["expires"] = "2000-01-01T00:00:00"
-    session_file.write_text(json.dumps(data))
+    uid = _user_id(conn, "s1000001")
+    expires = "2000-01-01T00:00:00"  # correctly signed, so only the expiry check can reject it
+    session_file.write_text(json.dumps({"user_id": uid, "expires": expires, "sig": cli._sign(f"{uid}|{expires}")}))
     assert session.current_user() is None
+    assert not session_file.exists()  # the CLI's expiry branch clears the file
 
 
 def test_tampered_session_returns_none(database_ready, session_file, conn):

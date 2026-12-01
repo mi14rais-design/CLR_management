@@ -2,15 +2,20 @@
 
 Log in first with the CLI:  python -m src.cli login <id>
 """
+import psycopg
 import streamlit as st
 
 from src.dashboard import session
-from src.dashboard.messages import NO_DASHBOARD, NOT_LOGGED_IN
+from src.dashboard.messages import DB_UNAVAILABLE, NO_DASHBOARD, NOT_LOGGED_IN
 from src.dashboard.roles import ROLE_PAGES
 
 st.set_page_config(page_title="CLR Dashboard", layout="wide")
 
-user = session.current_user()
+try:
+    user = session.current_user()
+except psycopg.Error:  # show a short message, not a traceback with host/role details
+    st.error(DB_UNAVAILABLE)
+    st.stop()
 if user is None:
     st.info(NOT_LOGGED_IN)
 elif not ROLE_PAGES.get(user["role"]):
