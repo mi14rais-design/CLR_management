@@ -3,16 +3,9 @@
 seed.sql is run inside the test transaction and rolled back afterwards, so
 your current data is untouched.
 """
-import pytest
-
 from src.constants import BOOKING_STATUSES, RESOURCE_TYPES, ROLES
-from src.db import SEED_FILE, run_sql_file
 
-
-@pytest.fixture
-def seeded(conn):
-    run_sql_file(conn, SEED_FILE)
-    return conn
+# The `seeded` fixture (seed.sql loaded inside the test transaction) is in conftest.py.
 
 
 def scalar(conn, sql):

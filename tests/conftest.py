@@ -16,6 +16,7 @@ from dotenv import load_dotenv
 from psycopg.rows import dict_row
 
 from src import DEFAULT_DATABASE_URL
+from src.db import SEED_FILE, run_sql_file
 
 load_dotenv()  # read DATABASE_URL from .env if present
 DATABASE_URL = os.environ.get("DATABASE_URL", DEFAULT_DATABASE_URL)
@@ -103,3 +104,10 @@ def add_booking(conn, ids):
         ).fetchone()["id"]
 
     return _add
+
+
+@pytest.fixture
+def seeded(conn):
+    """The connection with seed.sql freshly loaded (rolled back afterwards)."""
+    run_sql_file(conn, SEED_FILE)
+    return conn

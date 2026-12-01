@@ -3,7 +3,15 @@
 All people and bookings are fictional. A fixed random seed makes the output
 identical every time, so the whole team demos with the same numbers.
 
-Run from the project folder:  python scripts/generate_seed.py
+Run from the project folder:
+    python scripts/generate_seed.py                    # dates based on today
+    python scripts/generate_seed.py --today 2026-12-08 # dates based on a chosen day
+
+Dates are dynamic: the 10-week term is placed so that the chosen day (today
+by default) falls in week 9. Weeks 1-8 are history (completed, cancelled,
+no-show) and the end-of-term pressure period lies just ahead (confirmed,
+pending). Regenerate shortly before a demo so the data looks current.
+The same day always produces the same file.
 
 What the data is designed to show (assessment scenario):
   * every role, resource type and booking status
@@ -16,6 +24,7 @@ What the data is designed to show (assessment scenario):
   * fairness across courses: booking rates differ by course
   * inactive (retired) resource and inactive (withdrawn) student
 """
+import argparse
 import random
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
@@ -29,9 +38,21 @@ PASSWORD_HASH = (
     "185cedaa460c0ae703b79359a8db1f57f5fca7b54e21c945616f38ed0bf9064d5087bd"
 )
 
-TERM_START = date(2026, 10, 5)  # Monday of week 1
 WEEKS = 10
-NOW = datetime(2026, 11, 30, 9, 0)  # bookings before this are in the past
+CURRENT_WEEK = 9  # the generation day falls in this week of the term
+DEMO_HOUR = 9     # bookings that end before this hour on that day are "past"
+
+
+def term_dates(today):
+    """Return (term_start, now) for a given day.
+
+    term_start is the Monday of week 1, chosen so `today` lands in CURRENT_WEEK.
+    now is 09:00 on `today`; bookings ending before it count as past.
+    """
+    this_monday = today - timedelta(days=today.weekday())
+    term_start = this_monday - timedelta(weeks=CURRENT_WEEK - 1)
+    now = datetime.combine(today, time(DEMO_HOUR, 0))
+    return term_start, now
 
 # ---------------------------------------------------------------------------
 # Reference data (ids follow insertion order because seed.sql restarts them)
@@ -138,7 +159,7 @@ def build_users():
     return users
 
 
-def build_bookings(users):
+def build_bookings(users, term_start, now):
     student_ids = [i for i, u in enumerate(users, start=1) if u[3] == "student"]
     withdrawn_id = len(users)
     course_weight = {c: w for c, (_, _, _, w) in enumerate(COURSES, start=1)}
@@ -152,7 +173,7 @@ def build_bookings(users):
         return all(not (s < end and start < e) for s, e in occupied[rid])
 
     def attempt(week, day, hour, minute, rid=None):
-        start = datetime.combine(TERM_START + timedelta(weeks=week - 1, days=day), time(hour, minute))
+        start = datetime.combine(term_start + timedelta(weeks=week - 1, days=day), time(hour, minute))
 
         if rid is None:
             res_weights = {}
@@ -185,7 +206,7 @@ def build_bookings(users):
 
         # status depends on whether the booking is in the past
         roll = RNG.random()
-        if end <= NOW:
+        if end <= now:
             status = "cancelled" if roll < 0.13 else "no_show" if roll < 0.20 else "completed"
         else:
             status = "cancelled" if roll < 0.10 else "pending" if roll < 0.20 else "confirmed"
@@ -206,7 +227,7 @@ def build_bookings(users):
 
         reason = None if RNG.random() < 0.1 else RNG.choice(REASONS[rtype])
         created = start - timedelta(days=RNG.randint(0, 10), hours=RNG.randint(1, 12))
-        created = min(created, NOW - timedelta(hours=1))
+        created = min(created, now - timedelta(hours=1))
         updated = created
         if status == "cancelled":
             updated = min(start, created + timedelta(days=RNG.randint(0, 3), hours=RNG.randint(1, 6)))
@@ -245,9 +266,24 @@ def fmt(dt):
     return dt.strftime("%Y-%m-%d %H:%M:%S")
 
 
+def parse_args():
+    parser = argparse.ArgumentParser(description="Generate src/seed.sql sample data.")
+    parser.add_argument(
+        "--today",
+        type=date.fromisoformat,
+        default=date.today(),
+        help="Day the data is generated for, YYYY-MM-DD (default: today).",
+    )
+    return parser.parse_args()
+
+
 def main():
+    args = parse_args()
+    term_start, now = term_dates(args.today)
+    term_end = term_start + timedelta(weeks=WEEKS, days=-1)  # Sunday of the last week
+
     users = build_users()
-    bookings = build_bookings(users)
+    bookings = build_bookings(users, term_start, now)
 
     out = []
     w = out.append
@@ -263,8 +299,10 @@ def main():
     w("--   staff  : sam.okoro@uni.example.ac.uk      (Student Services)")
     w(f"--   student: {users[4][2]}")
     w("--")
-    w(f"-- Term 1 2026: {TERM_START} to {TERM_START + timedelta(weeks=WEEKS, days=-3)};"
-      f" 'now' for statuses = {fmt(NOW)}")
+    w(f"-- Generated for {args.today}: term runs {term_start} to {term_end} (that day is in week {CURRENT_WEEK}).")
+    w(f"-- Bookings ending before {fmt(now)} are past (completed / cancelled / no_show);")
+    w("-- later ones are upcoming (confirmed / pending / cancelled).")
+    w("-- Re-run scripts/generate_seed.py before a demo to move the dates forward.")
     w(f"-- {len(DEPARTMENTS)} departments, {len(COURSES)} courses, {len(users)} users, "
       f"{len(RESOURCES)} resources, {len(bookings)} bookings")
     w("-- =====================================================================")
@@ -308,7 +346,7 @@ def main():
     w("")
 
     OUTPUT.write_text("\n".join(out), encoding="utf-8")
-    print(f"Wrote {OUTPUT} with {len(users)} users and {len(bookings)} bookings")
+    print(f"Wrote {OUTPUT}: {len(users)} users, {len(bookings)} bookings, term {term_start} to {term_end}")
 
 
 if __name__ == "__main__":
