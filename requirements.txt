@@ -4,4 +4,5 @@ python-dotenv
 pandas
 numpy
 pytest
+streamlit>=1.40
 -e .
