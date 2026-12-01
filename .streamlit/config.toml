@@ -1,0 +1,12 @@
+# Theme for the CLR Analytics dashboard (Streamlit's light theme with the design's colours).
+[theme]
+base = "light"
+primaryColor = "#ff4b4b"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f0f2f6"
+textColor = "#31333f"
+font = "sans serif"
+
+[client]
+showErrorDetails = "none"   # never show tracebacks (they can contain database details)
+toolbarMode = "minimal"
