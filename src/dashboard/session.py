@@ -1,25 +1,26 @@
-"""Who is logged in to the dashboard.
+"""Keeps track of who is logged in.
 
-current_user() is the one place the dashboard learns the user. The login
-screen (login.py) stores the user here after checking the password.
+Everything else asks current_user() rather than poking at st.session_state
+directly, so if the way logins work ever changes, this is the only file to edit.
 """
 import streamlit as st
 
 SESSION_KEY = "user"
 
 
-# The logged-in user (no password hash), or None when nobody is logged in.
+# The logged-in user as a dict (no password hash), or None if nobody is logged in.
 def current_user():
     return st.session_state.get(SESSION_KEY)
 
 
-# Remember the user for the rest of this browser session.
+# Stores the user for the rest of this browser session.
 def log_in(user):
     st.session_state[SESSION_KEY] = user
 
 
-# Forget the user and everything chosen on the pages.
+# Logs out by clearing everything saved for this session (selected resource,
+# dates and so on), apart from the database connection which can be reused.
 def log_out():
     for key in list(st.session_state):
-        if key != "db":                      # keep the open connection
+        if key != "db":
             del st.session_state[key]
