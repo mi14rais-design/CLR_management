@@ -16,6 +16,9 @@ from src.dashboard.constants import (
     BAD_RANGE, LATE_CANCEL_HOURS, OPEN_HOURS_PER_DAY, OPENING_HOUR, READING_WEEK, RESOURCE_TYPES,
 )
 
+EXPORT_COLUMNS = ("booking ID", "resource", "resource type", "start", "end", "status",
+                  "attendees", "course or role")
+
 DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 # The date filter used by every ranged query: start_at in [from, to + 1 day)
@@ -277,3 +280,15 @@ def bookings_export(conn, d_from, d_to):
         """,
         _params(d_from, d_to),
     ).fetchall()
+
+
+# Name, role and department name for the sidebar user card.
+def user_card(conn, user_id):
+    return conn.execute(
+        """
+        SELECT u.full_name, u.role::text AS role, d.name AS department
+        FROM users u JOIN departments d ON d.id = u.department_id
+        WHERE u.id = %s
+        """,
+        (user_id,),
+    ).fetchone()

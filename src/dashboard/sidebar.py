@@ -1,0 +1,58 @@
+"""The sidebar shared by every dashboard page."""
+import csv
+import io
+from datetime import date
+from html import escape
+
+import streamlit as st
+
+from src.dashboard import analytics, db, session
+from src.dashboard import format as fmt
+
+
+# Draw the sidebar and return the chosen (from, to) dates.
+def sidebar(user, pages, date_label="Date range"):
+    conn = db.get_connection()
+    with st.sidebar:
+        # App name and the logged-in user's card
+        card = analytics.user_card(conn, user["id"])
+        st.html(
+            '<div class="clr-app">CLR Analytics</div><div class="clr-sub">Campus Learning Resources</div>'
+            f'<div class="clr-user" style="margin-top:20px"><div class="clr-avatar">{fmt.initials(card["full_name"])}</div>'
+            f'<div><div class="clr-user-name">{escape(card["full_name"])}</div>'
+            f'<div class="clr-user-role">{card["role"].title()} · {escape(card["department"])}</div></div></div>'
+        )
+        # Links to this role's pages
+        for page in pages:
+            st.page_link(page)
+        st.divider()
+
+        # Period: two date inputs side by side, defaulting to the first and last booking day
+        first, last = analytics.default_range(conn) or (date.today(), date.today())
+        st.session_state.setdefault("date_from", first)
+        st.session_state.setdefault("date_to", last)
+        st.html('<div class="clr-period">Period</div>')
+        st.markdown(date_label)
+        left, right = st.columns(2, gap="small")
+        d_from = left.date_input("from", key="date_from", format="DD/MM/YYYY", label_visibility="collapsed")
+        d_to = right.date_input("to", key="date_to", format="DD/MM/YYYY", label_visibility="collapsed")
+        st.divider()
+
+        # CSV of every booking in the range, without anyone's name
+        rows = analytics.bookings_export(conn, d_from, d_to) if d_from <= d_to else []
+        st.download_button("Download data (CSV)", to_csv(rows), file_name=f"clr_bookings_{d_from}_{d_to}.csv",
+                           mime="text/csv", key="download", width="stretch", disabled=d_from > d_to)
+        if st.button("Log out", key="logout", type="tertiary"):
+            session.log_out()
+            st.rerun()
+    return d_from, d_to, (d_from, d_to) == (first, last)
+
+
+# The export rows as CSV text.
+def to_csv(rows):
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(analytics.EXPORT_COLUMNS)
+    for r in rows:
+        writer.writerow(r.values())
+    return out.getvalue()

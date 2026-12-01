@@ -1,2 +1,2 @@
-"""Student dashboard pages. Empty: there is no student dashboard yet, so students use the CLI."""
+"""Student dashboard pages. Empty: students cannot view analytics."""
 PAGES = []
