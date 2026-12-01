@@ -9,7 +9,7 @@ from src.dashboard.sidebar import sidebar
 
 user = session.current_user()
 conn = db.get_connection()
-d_from, d_to, is_default = sidebar(user, ROLE_PAGES[user["role"]])
+d_from, d_to, is_default = sidebar(user, ROLE_PAGES[user["role"]], current_title="Overview")
 
 # 1. Header ("Term 1, " only while the full default range is selected)
 st.title("Resource usage overview")

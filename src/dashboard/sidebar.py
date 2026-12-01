@@ -10,8 +10,8 @@ from src.dashboard import analytics, db, session
 from src.dashboard import format as fmt
 
 
-# Draw the sidebar and return the chosen (from, to) dates.
-def sidebar(user, pages, date_label="Date range"):
+# Draw the sidebar (current_title = this page's title) and return the chosen dates.
+def sidebar(user, pages, current_title, date_label="Date range"):
     conn = db.get_connection()
     with st.sidebar:
         # App name and the logged-in user's card
@@ -23,8 +23,13 @@ def sidebar(user, pages, date_label="Date range"):
             f'<div class="clr-user-role">{card["role"].title()} · {escape(card["department"])}</div></div></div>'
         )
         # Links to this role's pages
-        for page in pages:
-            st.page_link(page)
+        for i, page in enumerate(pages):
+            with st.container(key=f"nav_{i}"):
+                st.page_link(page)
+        # The current page's link gets a white background
+        current = [p.title for p in pages].index(current_title)
+        st.html(f"<style>.st-key-nav_{current} [data-testid=stPageLink-NavLink] {{ background:#fff; }}"
+                f".st-key-nav_{current} [data-testid=stPageLink-NavLink] p {{ font-weight:600; }}</style>")
         st.divider()
 
         # Period: two date inputs side by side, defaulting to the first and last booking day

@@ -13,7 +13,7 @@ from src.dashboard.sidebar import sidebar
 
 user = session.current_user()
 conn = db.get_connection()
-d_from, d_to, is_default = sidebar(user, ROLE_PAGES[user["role"]], date_label="Date range (statistics)")
+d_from, d_to, is_default = sidebar(user, ROLE_PAGES[user["role"]], current_title="Resources", date_label="Date range (statistics)")
 
 # 1. Header
 st.title("Resources")
@@ -96,5 +96,5 @@ with st.container(border=True, key="timeline_panel"):
     now_minute = (now.hour - OPENING_HOUR) * 60 + now.minute if is_today else None
     components.html(
         charts.timeline(bookings, now_minute, fmt.now_label(now) if is_today else ""),
-        height=330 if bookings else 110,
+        height=130,
     )

@@ -4,6 +4,7 @@ Each function takes plain data (already queried by analytics.py) and returns
 an HTML string; the pages pass it to st.html. Sizes and colours follow the
 "Visual system" section of the dashboard spec.
 """
+from base64 import b64encode
 from html import escape
 
 from src.dashboard import format as fmt
@@ -35,11 +36,13 @@ section[data-testid="stSidebar"] { width: 280px !important; min-width: 280px !im
 .clr-user-name { font-size: 15px; font-weight: 600; color: #31333f; }
 .clr-user-role { font-size: 13px; color: #5c5f6b; }
 .clr-period { font-size: 16px; font-weight: 700; color: #31333f; }
-[data-testid="stSidebar"] [data-testid="stPageLink"] a { padding: 10px 12px; border-radius: 6px; background: none; }
-[data-testid="stSidebar"] [data-testid="stPageLink"] a span { font-size: 15px; color: #31333f; }
-[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"][aria-current="page"],
-[data-testid="stSidebar"] [data-testid="stPageLink"] a[aria-current="page"] { background: #fff; }
-[data-testid="stSidebar"] [data-testid="stPageLink"] a[aria-current="page"] span { font-weight: 600; }
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] { padding: 10px 12px; border-radius: 6px; margin: 0; }
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] p { font-size: 15px; color: #31333f; }
+.clr-nav-current [data-testid="stPageLink-NavLink"] { background: #fff !important; }
+.clr-nav-current [data-testid="stPageLink-NavLink"] p { font-weight: 600; }
+/* Date fields as in the design: just the date, no calendar icon */
+[data-testid="stSidebar"] [data-testid="stDateInputCalendarButton"] { display: none; }
+[data-testid="stSidebar"] [data-testid="stDateInputFieldsScroller"] > div > div > div { padding: 8px 8px; }
 .st-key-download button { background: #fff; border: 1px solid #d5d8de; }
 .st-key-logout button { color: #5c5f6b; justify-content: flex-start; padding-left: 12px; }
 
@@ -101,9 +104,12 @@ section[data-testid="stSidebar"] { width: 280px !important; min-width: 280px !im
 
 /* Resources page: resource and day buttons */
 .st-key-res_grid { display: grid !important; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
-.st-key-res_grid > div { width: auto !important; min-width: 0 !important; }
+.st-key-res_grid > div { width: auto !important; min-width: 0 !important; height: 100%; }
+.st-key-res_grid > div > div, .st-key-res_grid [data-testid="stButton"] { height: 100%; }
 .st-key-res_grid button { min-height: 56px; width: 100%; padding: 10px 12px; border-radius: 8px;
   border: 1px solid #d5d8de; justify-content: flex-start; text-align: left; height: 100%; }
+.st-key-res_grid button > div { justify-content: flex-start !important; width: 100%; }
+.st-key-res_grid button * { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
 .st-key-res_grid button [data-testid="stMarkdownContainer"] p { margin: 0; text-align: left; }
 .st-key-res_grid button [data-testid="stMarkdownContainer"] p strong { font-size: 15px; font-weight: 600; display: block; }
 .st-key-res_grid button [data-testid="stMarkdownContainer"] p { font-size: 12px; }
@@ -113,6 +119,7 @@ section[data-testid="stSidebar"] { width: 280px !important; min-width: 280px !im
 .st-key-day_row { justify-content: flex-end; gap: 8px; }
 .st-key-day_row button { min-height: 40px; padding: 8px 12px; border-radius: 6px; }
 .st-key-timeline_panel { border: 1px solid #e6e9ef !important; border-radius: 8px !important; padding: 20px !important; gap: 12px; }
+[data-testid="stForm"] { max-width: 420px; }
 .clr-empty { background: #e8f2fc; color: #004280; padding: 12px; border-radius: 6px; font-size: 14px; }
 </style>
 """
@@ -206,8 +213,11 @@ def weekly_line(weeks, reading_week):
         f'vector-effect="non-scaling-stroke" stroke-linejoin="round"/>'
         for key, colour in (("bookings", BLUE), ("cancelled", ORANGE))
     )
-    svg = (f'<svg viewBox="0 0 100 100" preserveAspectRatio="none" width="100%" height="180" '
-           f'style="overflow:visible;display:block">{band}{grid}{lines}</svg>')
+    # st.html strips inline <svg>, so the drawing goes in as an SVG image
+    svg_doc = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none">'
+               f'{band}{grid}{lines}</svg>')
+    svg = (f'<img alt="" src="data:image/svg+xml;base64,{b64encode(svg_doc.encode()).decode()}" '
+           f'style="width:100%;height:180px;display:block">')
     y_labels = "".join(f'<span style="bottom:{100 - y(s):.3f}%">{s}</span>' for s in steps)
     # X labels: first, 4th, 8th and last week
     picks = sorted({i for i in (0, 3, 7, n - 1) if 0 <= i < n})
@@ -309,7 +319,7 @@ def timeline(bookings, now_minute=None, now_text=""):
 
 
 # The timeline page. Placeholders (%NAME%) are filled in by timeline().
-TIMELINE_PAGE = """<!doctype html><html><head><style>
+TIMELINE_PAGE = r"""<!doctype html><html><head><style>
 body { margin: 0; font-family: "Source Sans 3", "Source Sans Pro", -apple-system, "Segoe UI", sans-serif;
   color: #31333f; font-size: 14px; }
 .wrap { position: relative; padding: 0 12px; }
@@ -326,59 +336,74 @@ body { margin: 0; font-family: "Source Sans 3", "Source Sans Pro", -apple-system
   box-sizing: border-box; vertical-align: -2px; margin-right: 6px; }
 .legend b.nowkey { width: 2px; border: 0; background: %ACCENT%; border-radius: 0; height: 14px; }
 .foot { font-size: 13px; color: #5c5f6b; margin-top: 12px; }
-.pop { position: absolute; width: 280px; box-sizing: border-box; background: #fff; border: 1px solid #d5d8de;
-  border-radius: 8px; padding: 14px 16px; box-shadow: 0 6px 20px rgba(49,51,63,0.16); display: none; z-index: 5; }
-.pop .name { font-size: 16px; font-weight: 600; padding-right: 36px; }
-.pop .grp { color: #5c5f6b; margin-bottom: 10px; }
-.pop dl { display: grid; grid-template-columns: 64px 1fr; gap: 6px 0; margin: 0; }
-.pop dt { color: #5c5f6b; } .pop dd { margin: 0; }
-.pill { display: inline-block; font-size: 13px; border-radius: 10px; padding: 0 8px; border: 1px solid; }
-.close { position: absolute; top: 10px; right: 10px; width: 32px; height: 32px; border: 0; border-radius: 6px;
-  background: #f0f2f6; cursor: pointer; display: none; }
-.close::before, .close::after { content: ""; position: absolute; left: 9px; right: 9px; top: 15.5px;
-  border-top: 1px solid #31333f; }
-.close::before { transform: rotate(45deg); } .close::after { transform: rotate(-45deg); }
 </style></head><body><div class="wrap">
 <div class="hours">%HOURS%</div>
 <div class="strip" id="strip">%TICKS%%BARS%%NOW%</div>
 <div class="legend">%LEGEND%</div>
 <div class="foot">Names are shown to staff and admins only, in line with the role rules. Students see only their own bookings.</div>
-<div class="pop" id="pop"><button class="close" id="close" aria-label="Close"></button>
-<div class="name" id="p-name"></div><div class="grp" id="p-group"></div>
-<dl><dt>Time</dt><dd id="p-time"></dd><dt>People</dt><dd id="p-people"></dd>
-<dt>Status</dt><dd><span class="pill" id="p-status"></span></dd>
-<dt id="p-rl">Reason</dt><dd id="p-reason"></dd></dl></div>
 </div><script>
-// Status pill colours: fill, border, text, label
-const PILLS = %PILLS%;
-const pop = document.getElementById("pop"), strip = document.getElementById("strip"),
-      closeBtn = document.getElementById("close"), wrap = document.querySelector(".wrap");
+// The pop-up is drawn on the main page (this frame is too short to hold it),
+// so it can overlap the panel edge and uses the app's own font.
+const PILLS = %PILLS%;   // status: fill, border, text, label
+const host = window.parent.document;
+const POP_CSS = `
+#clr-pop { position: fixed; width: 280px; box-sizing: border-box; background: #fff; border: 1px solid #d5d8de;
+  border-radius: 8px; padding: 14px 16px; box-shadow: 0 6px 20px rgba(49,51,63,0.16); z-index: 1000;
+  color: #31333f; font-size: 14px; display: none; }
+#clr-pop .name { font-size: 16px; font-weight: 600; padding-right: 36px; }
+#clr-pop .grp { color: #5c5f6b; margin-bottom: 10px; }
+#clr-pop dl { display: grid; grid-template-columns: 64px 1fr; gap: 6px 0; margin: 0; }
+#clr-pop dt { color: #5c5f6b; } #clr-pop dd { margin: 0; }
+#clr-pop .pill { display: inline-block; font-size: 13px; border-radius: 10px; padding: 0 8px; border: 1px solid; }
+#clr-pop .close { position: absolute; top: 10px; right: 10px; width: 32px; height: 32px; border: 0; border-radius: 6px;
+  background: #f0f2f6; cursor: pointer; display: none; padding: 0; }
+#clr-pop .close::before, #clr-pop .close::after { content: ""; position: absolute; left: 9px; right: 9px; top: 15.5px;
+  border-top: 1px solid #31333f; }
+#clr-pop .close::before { transform: rotate(45deg); } #clr-pop .close::after { transform: rotate(-45deg); }`;
+
+// One shared style block and one pop-up element on the main page
+if (!host.getElementById("clr-pop-css")) {
+  const st = host.createElement("style"); st.id = "clr-pop-css"; st.textContent = POP_CSS; host.head.appendChild(st);
+}
+const old = host.getElementById("clr-pop");
+if (old) old.remove();                       // a new resource or day closes any open pop-up
+const pop = host.createElement("div");
+pop.id = "clr-pop";
+pop.innerHTML = '<button class="close" aria-label="Close"></button><div class="name"></div><div class="grp"></div>' +
+  '<dl><dt>Time</dt><dd class="time"></dd><dt>People</dt><dd class="people"></dd>' +
+  '<dt>Status</dt><dd><span class="pill"></span></dd><dt class="rl">Reason</dt><dd class="reason"></dd></dl>';
+host.body.appendChild(pop);
+const q = sel => pop.querySelector(sel);
+const strip = document.getElementById("strip");
 let open = null, pinned = false;
 
-// Fill the pop-up from a bar's data and place it 8px below the strip
+// Place the pop-up 8px below the strip, left-aligned to the bar (right-aligned for late bars)
+function place() {
+  if (!open) return;
+  const frame = window.frameElement.getBoundingClientRect();
+  const b = open.getBoundingClientRect(), s = strip.getBoundingClientRect();
+  pop.style.top = (frame.top + s.bottom + 8) + "px";
+  pop.style.left = (frame.left + (open.dataset.late ? b.right - pop.offsetWidth : b.left)) + "px";
+}
+
+// Fill the pop-up from a bar's data and show it
 function show(bar, pin) {
   if (open) open.classList.remove("open");
   open = bar; pinned = pin;
   bar.classList.add("open");
   const d = bar.dataset, p = PILLS[d.status];
-  document.getElementById("p-name").textContent = d.name;
-  document.getElementById("p-group").textContent = d.group;
-  document.getElementById("p-time").textContent = d.time;
-  document.getElementById("p-people").textContent = d.people;
-  const pill = document.getElementById("p-status");
+  q(".name").textContent = d.name;
+  q(".grp").textContent = d.group;
+  q(".time").textContent = d.time;
+  q(".people").textContent = d.people;
+  const pill = q(".pill");
   pill.textContent = p[3]; pill.style.background = p[0]; pill.style.borderColor = p[1]; pill.style.color = p[2];
   // The reason row only appears when there is one
-  const hasReason = d.reason !== "";
-  document.getElementById("p-rl").style.display = hasReason ? "" : "none";
-  document.getElementById("p-reason").style.display = hasReason ? "" : "none";
-  document.getElementById("p-reason").textContent = d.reason;
-  closeBtn.style.display = pin ? "block" : "none";
+  q(".rl").style.display = q(".reason").style.display = d.reason ? "" : "none";
+  q(".reason").textContent = d.reason;
+  q(".close").style.display = pin ? "block" : "none";
   pop.style.display = "block";
-  // Left-align to the bar, or right-align late bars so the box stays inside
-  const b = bar.getBoundingClientRect(), w = wrap.getBoundingClientRect(), s = strip.getBoundingClientRect();
-  pop.style.top = (s.bottom - w.top + 8) + "px";
-  let left = d.late ? b.right - w.left - pop.offsetWidth : b.left - w.left;
-  pop.style.left = Math.max(0, Math.min(left, w.width - pop.offsetWidth)) + "px";
+  place();
 }
 
 // Close the pop-up
@@ -393,5 +418,22 @@ document.querySelectorAll(".bar").forEach(bar => {
   // Click pins the pop-up open; clicking the same bar again closes it
   bar.addEventListener("click", () => { if (pinned && open === bar) hide(); else show(bar, true); });
 });
-closeBtn.addEventListener("click", hide);
+q(".close").addEventListener("click", hide);
+// Keep it next to its bar while the page scrolls or resizes; remove it with this frame
+host.addEventListener("scroll", place, true);
+window.parent.addEventListener("resize", place);
+window.addEventListener("pagehide", () => pop.remove());
+
+// Use the app's Source Sans font here too: copy its @font-face rules with absolute URLs
+try {
+  const rules = [];
+  for (const sheet of host.styleSheets) {
+    let list; try { list = sheet.cssRules; } catch (e) { continue; }
+    for (const r of list) if (r instanceof window.parent.CSSFontFaceRule) {
+      rules.push(r.cssText.replace(/url\(["']?([^"')]+)["']?\)/g,
+        (m, u) => `url("${new URL(u, sheet.href || window.parent.location.href).href}")`));
+    }
+  }
+  const st = document.createElement("style"); st.textContent = rules.join("\n"); document.head.appendChild(st);
+} catch (e) {}
 </script></body></html>"""
