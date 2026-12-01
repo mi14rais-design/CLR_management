@@ -1,4 +1,7 @@
-streamlit
+flask
+psycopg[binary]>=3.2
+python-dotenv
 pandas
 numpy
+pytest
 -e .

@@ -1,0 +1,88 @@
+"""Checks that seed.sql loads cleanly and covers every feature in the brief.
+
+seed.sql is run inside the test transaction and rolled back afterwards, so
+your current data is untouched.
+"""
+import pytest
+
+from src.constants import BOOKING_STATUSES, RESOURCE_TYPES, ROLES
+from src.db import SEED_FILE, run_sql_file
+
+
+@pytest.fixture
+def seeded(conn):
+    run_sql_file(conn, SEED_FILE)
+    return conn
+
+
+def scalar(conn, sql):
+    return next(iter(conn.execute(sql).fetchone().values()))
+
+
+def column(conn, sql):
+    return [next(iter(r.values())) for r in conn.execute(sql).fetchall()]
+
+
+def test_seed_loads_a_realistic_volume(seeded):
+    assert scalar(seeded, "SELECT COUNT(*) FROM bookings") >= 800
+    assert scalar(seeded, "SELECT COUNT(*) FROM users WHERE role = 'student'") >= 30
+
+
+def test_every_role_type_and_status_is_present(seeded):
+    assert set(column(seeded, "SELECT DISTINCT role::text FROM users")) == set(ROLES)
+    assert set(column(seeded, "SELECT DISTINCT resource_type::text FROM resources")) == set(RESOURCE_TYPES)
+    assert set(column(seeded, "SELECT DISTINCT status::text FROM bookings")) == set(BOOKING_STATUSES)
+
+
+def test_every_course_has_bookings_for_fairness_analysis(seeded):
+    courses_without = scalar(
+        seeded,
+        "SELECT COUNT(*) FROM courses c WHERE NOT EXISTS ("
+        "  SELECT 1 FROM bookings b JOIN users u ON u.id = b.user_id WHERE u.course_id = c.id)",
+    )
+    assert courses_without == 0
+
+
+def test_there_is_an_unused_resource(seeded):
+    unused = column(
+        seeded,
+        "SELECT r.name FROM resources r LEFT JOIN bookings b ON b.resource_id = r.id "
+        "WHERE r.is_active GROUP BY r.id HAVING COUNT(b.id) = 0",
+    )
+    assert unused, "expected at least one active resource with no bookings"
+
+
+def test_inactive_resource_and_user_keep_their_history(seeded):
+    assert scalar(
+        seeded,
+        "SELECT COUNT(*) FROM bookings b JOIN resources r ON r.id = b.resource_id WHERE NOT r.is_active",
+    ) > 0
+    assert scalar(
+        seeded,
+        "SELECT COUNT(*) FROM bookings b JOIN users u ON u.id = b.user_id WHERE NOT u.enrolled",
+    ) > 0
+
+
+def test_bookings_span_the_whole_term(seeded):
+    weeks = scalar(seeded, "SELECT COUNT(DISTINCT date_trunc('week', start_at)) FROM bookings")
+    assert weeks >= 10
+
+
+def test_midweek_is_busier_than_weekend(seeded):
+    rows = seeded.execute(
+        "SELECT EXTRACT(ISODOW FROM start_at) AS dow, COUNT(*) AS n FROM bookings "
+        "WHERE status <> 'cancelled' GROUP BY 1"
+    ).fetchall()
+    by_day = {int(r["dow"]): r["n"] for r in rows}
+    assert by_day[3] > by_day[6] and by_day[3] > by_day[7]  # Wed vs Sat, Sun
+
+
+def test_a_cancelled_booking_overlaps_a_live_one(seeded):
+    """Demo case: cancelled bookings never block a slot."""
+    assert scalar(
+        seeded,
+        "SELECT COUNT(*) FROM bookings c JOIN bookings l "
+        "ON c.resource_id = l.resource_id AND c.id <> l.id "
+        "AND c.status = 'cancelled' AND l.status <> 'cancelled' "
+        "AND c.start_at < l.end_at AND l.start_at < c.end_at",
+    ) > 0
