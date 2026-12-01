@@ -80,7 +80,9 @@ def test_resources_page_defaults_to_study_room_a(database_ready):
     assert not at.exception
     assert at.title[0].value == "Resources"
     text = page_text(at)
-    assert "Study Room A" in text and "146" in text and "4.1 / 6" in text and "68% of seats" in text
+    assert '<div class="clr-res-name">Study Room A</div>' in text
+    assert "Bookings</div><div class=\"clr-card-value\" style=\"font-size:26px\">146<" in text
+    assert "4.1 / 6" in text and "68% of seats" in text and "Tue 12:00" in text
 
 
 def test_logout_returns_to_login(database_ready):
