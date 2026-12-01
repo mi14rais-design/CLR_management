@@ -17,6 +17,14 @@ class NotFoundError(ServiceError):
     """The requested booking, resource or user does not exist."""
 
 
+class AuthenticationError(ServiceError):
+    """Wrong login details, or no valid login session."""
+
+
+class PermissionDeniedError(ServiceError):
+    """The logged-in user's role does not allow this action."""
+
+
 class BookingClashError(ServiceError):
     """The resource is already booked for some or all of the requested time.
 

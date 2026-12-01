@@ -92,7 +92,8 @@ def _check_attendees(resource, attendees):
         raise ValidationError("There must be at least 1 attendee.")
     if attendees > resource["capacity"]:
         raise ValidationError(
-            f"{resource['name']} holds at most {resource['capacity']} people."
+            f"{resource['name']} holds at most {resource['capacity']} people "
+            f"({attendees} requested)."
         )
 
 
@@ -281,39 +282,29 @@ def list_bookings(
 # ---------------------------------------------------------------------------
 # Update
 # ---------------------------------------------------------------------------
-_UNCHANGED = object()
+def update_booking(conn, booking_id, *, start_at=None, end_at=None, attendees=None, now=None):
+    """Change a pending/confirmed booking's start, end or number of attendees.
 
+    Only these three can change; the resource, user and reason are fixed once
+    booked (cancel and rebook to change them). Omitted fields keep their value.
+    Attendees must stay between 1 and the resource's capacity.
+    """
+    if start_at is None and end_at is None and attendees is None:
+        raise ValidationError("Nothing to change: give a new start, end or number of attendees.")
 
-def update_booking(
-    conn,
-    booking_id,
-    *,
-    start_at=None,
-    end_at=None,
-    resource_id=None,
-    reason=_UNCHANGED,
-    attendees=None,
-    now=None,
-):
-    """Change a pending/confirmed booking. Omitted fields keep their value."""
     current = get_booking(conn, booking_id)
     if current["status"] not in OPEN_STATUSES:
         raise ValidationError(f"A {current['status']} booking cannot be changed.")
 
     new_start = start_at or current["start_at"]
     new_end = end_at or current["end_at"]
-    new_resource_id = resource_id or current["resource_id"]
     new_attendees = attendees if attendees is not None else current["attendees"]
-    new_reason = current["reason"] if reason is _UNCHANGED else _clean_reason(reason)
 
     times_changed = (new_start, new_end) != (current["start_at"], current["end_at"])
     validate_times(new_start, new_end, (now or datetime.now()) if times_changed else None)
-    resource = _get_resource(conn, new_resource_id)
-    if new_resource_id != current["resource_id"] and not resource["is_active"]:
-        raise ValidationError(f"{resource['name']} is no longer available for booking.")
-    _check_attendees(resource, new_attendees)
+    _check_attendees(_get_resource(conn, current["resource_id"]), new_attendees)
 
-    conflicts = find_clashes(conn, new_resource_id, new_start, new_end, exclude_id=booking_id)
+    conflicts = find_clashes(conn, current["resource_id"], new_start, new_end, exclude_id=booking_id)
     if conflicts:
         _raise_clash(conflicts)
 
@@ -321,12 +312,12 @@ def update_booking(
         conn,
         """
         UPDATE bookings
-        SET start_at = %s, end_at = %s, resource_id = %s, reason = %s, attendees = %s
+        SET start_at = %s, end_at = %s, attendees = %s
         WHERE id = %s
         RETURNING *
         """,
-        (new_start, new_end, new_resource_id, new_reason, new_attendees, booking_id),
-        new_resource_id, new_start, new_end, exclude_id=booking_id,
+        (new_start, new_end, new_attendees, booking_id),
+        current["resource_id"], new_start, new_end, exclude_id=booking_id,
     )
 
 

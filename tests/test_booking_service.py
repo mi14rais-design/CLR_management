@@ -203,11 +203,37 @@ def test_update_booking_moves_it(conn, book):
     assert updated["start_at"] == at(15) and updated["end_at"] == at(16)
 
 
-def test_update_changes_reason_and_attendees_only(conn, book):
+def test_update_changes_attendees_only(conn, book):
     b = book(10, 11, reason="Old", attendees=2)
-    updated = bs.update_booking(conn, b["id"], reason="New", attendees=5, now=NOW)
-    assert (updated["reason"], updated["attendees"]) == ("New", 5)
-    assert updated["start_at"] == at(10)
+    updated = bs.update_booking(conn, b["id"], attendees=5, now=NOW)
+    assert updated["attendees"] == 5
+    assert (updated["start_at"], updated["end_at"], updated["reason"]) == (at(10), at(11), "Old")
+
+
+@pytest.mark.parametrize("attendees, message", [(7, "holds at most 6"), (0, "at least 1")])
+def test_update_attendees_must_fit_capacity(conn, book, attendees, message):
+    b = book(attendees=2)
+    with pytest.raises(ValidationError, match=message):
+        bs.update_booking(conn, b["id"], attendees=attendees, now=NOW)
+    assert bs.get_booking(conn, b["id"])["attendees"] == 2
+
+
+def test_update_up_to_full_capacity_is_allowed(conn, book):
+    b = book(attendees=2)
+    assert bs.update_booking(conn, b["id"], attendees=6, now=NOW)["attendees"] == 6
+
+
+@pytest.mark.parametrize("field, value", [("resource_id", 1), ("reason", "New"), ("user_id", 1)])
+def test_update_cannot_change_other_fields(conn, book, field, value):
+    b = book()
+    with pytest.raises(TypeError):
+        bs.update_booking(conn, b["id"], now=NOW, **{field: value})
+
+
+def test_update_with_nothing_to_change_is_rejected(conn, book):
+    b = book()
+    with pytest.raises(ValidationError, match="Nothing to change"):
+        bs.update_booking(conn, b["id"], now=NOW)
 
 
 def test_update_onto_another_booking_raises_clash(conn, book):
@@ -226,7 +252,7 @@ def test_cancelled_booking_cannot_be_updated(conn, book):
     b = book()
     bs.cancel_booking(conn, b["id"])
     with pytest.raises(ValidationError, match="cancelled"):
-        bs.update_booking(conn, b["id"], reason="Too late", now=NOW)
+        bs.update_booking(conn, b["id"], attendees=2, now=NOW)
 
 
 # ---------------------------------------------------------------- status changes
