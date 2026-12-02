@@ -1,8 +1,10 @@
 """Parameterised read-only queries for the CLR Portal.
 
 All student-scoped queries require `user_id` from the authenticated session,
-never from URL parameters or arbitrary page inputs.
+never from URL parameters or arbitrary page inputs. Admin student-management
+queries enforce `src.services.auth_service.require_can_view_users` first.
 """
+from src.services import auth_service
 
 
 def initials(name):
@@ -94,3 +96,45 @@ def student_bookings(
             "limit": limit,
         },
     ).fetchall()
+
+
+def search_students(conn, user, *, search=None, limit=100):
+    """Search and list student accounts (admin-only per auth_service.require_can_view_users)."""
+    auth_service.require_can_view_users(user)
+    term = (search or "").strip()
+    like_term = f"%{term}%" if term else None
+    return conn.execute(
+        """
+        SELECT u.id,
+               u.university_id,
+               u.full_name,
+               u.email,
+               u.role::text AS role,
+               u.enrolled,
+               d.code AS department_code,
+               d.name AS department,
+               c.code AS course_code,
+               c.name AS course_name
+        FROM users u
+        JOIN departments d ON d.id = u.department_id
+        LEFT JOIN courses c ON c.id = u.course_id
+        WHERE u.role = 'student'
+          AND (
+              %(like_term)s::text IS NULL
+              OR u.university_id ILIKE %(like_term)s
+              OR u.full_name ILIKE %(like_term)s
+              OR u.email ILIKE %(like_term)s
+              OR COALESCE(c.code, '') ILIKE %(like_term)s
+              OR COALESCE(c.name, '') ILIKE %(like_term)s
+          )
+        ORDER BY u.full_name, u.university_id
+        LIMIT %(limit)s
+        """,
+        {"like_term": like_term, "limit": limit},
+    ).fetchall()
+
+
+def admin_student_bookings(conn, user, student_id, **filters):
+    """Return a student's bookings for an admin (enforces require_can_view_users)."""
+    auth_service.require_can_view_users(user)
+    return student_bookings(conn, student_id, **filters)

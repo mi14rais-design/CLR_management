@@ -19,11 +19,11 @@ from student_portal.constants import (
     STATUS_LABELS,
     TYPE_LABELS,
 )
-from student_portal.roles import ROLE_PAGES
+from student_portal.roles import get_role_pages
 from student_portal.sidebar import sidebar
 
 user = session.current_user()
-pages = ROLE_PAGES.get(user["role"], [])
+pages = get_role_pages(user["role"])
 sidebar(user, pages, current_title="My bookings")
 
 st.title("My bookings")

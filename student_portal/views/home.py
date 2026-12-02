@@ -5,7 +5,7 @@ import streamlit as st
 
 from student_portal import db, queries, session
 from student_portal.constants import ROLE_LABELS
-from student_portal.roles import ROLE_PAGES
+from student_portal.roles import get_role_pages
 from student_portal.sidebar import sidebar
 
 ROLE_PERMISSIONS = {
@@ -36,7 +36,7 @@ ROLE_PERMISSIONS = {
 }
 
 user = session.current_user()
-pages = ROLE_PAGES.get(user["role"], [])
+pages = get_role_pages(user["role"])
 sidebar(user, pages, current_title="Portal home")
 
 conn = db.get_connection()

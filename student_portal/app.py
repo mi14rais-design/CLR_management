@@ -17,7 +17,7 @@ import streamlit as st  # noqa: E402
 from student_portal import db, session  # noqa: E402
 from student_portal.constants import DB_UNAVAILABLE, UNKNOWN_ROLE  # noqa: E402
 from student_portal.login import login_screen  # noqa: E402
-from student_portal.roles import ROLE_PAGES  # noqa: E402
+from student_portal.roles import get_role_pages  # noqa: E402
 from student_portal.styles import GLOBAL_CSS  # noqa: E402
 
 st.set_page_config(page_title="CLR Portal", layout="wide")
@@ -27,7 +27,7 @@ user = session.current_user()
 if user is None:
     login_screen()
 else:
-    pages = ROLE_PAGES.get(user.get("role"), [])
+    pages = get_role_pages(user.get("role"))
     if not pages:
         st.error(UNKNOWN_ROLE)
         if st.button("Log out", key="logout_unknown"):

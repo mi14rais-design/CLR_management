@@ -1,8 +1,20 @@
-"""Student portal pages. Paths are relative to student_portal/app.py."""
-import streamlit as st
+"""Student portal pages."""
+from pathlib import Path
+from types import SimpleNamespace
 
-PAGES = [
-    st.Page("views/home.py", title="Portal home", default=True),
-    st.Page("views/my_bookings.py", title="My bookings"),
-    st.Page("views/availability.py", title="Find availability"),
-]
+import streamlit as st
+from streamlit.runtime.scriptrunner_utils.script_run_context import get_script_run_ctx
+
+_VIEWS = Path(__file__).resolve().parent.parent / "views"
+
+PAGE_SPECS = (
+    (str(_VIEWS / "home.py"), "Portal home", True),
+    (str(_VIEWS / "my_bookings.py"), "My bookings", False),
+    (str(_VIEWS / "availability.py"), "Find availability", False),
+)
+
+PAGES = (
+    [st.Page(p, title=t, default=d) for p, t, d in PAGE_SPECS]
+    if get_script_run_ctx() is not None
+    else [SimpleNamespace(page=p, title=t, default=d) for p, t, d in PAGE_SPECS]
+)
