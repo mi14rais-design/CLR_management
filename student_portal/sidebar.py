@@ -1,0 +1,48 @@
+"""Shared sidebar for the CLR Portal, matching CLR Analytics layout and styling."""
+from html import escape
+
+import streamlit as st
+
+from student_portal import db, queries, session
+from student_portal.constants import ROLE_LABELS
+
+
+def sidebar(user, pages, current_title):
+    """Render the sidebar with brand, user card, role navigation, and log out button."""
+    conn = db.get_connection()
+    card = queries.user_card(conn, user["id"])
+    full_name = card["full_name"] if card else user["full_name"]
+    department = card["department"] if card else ""
+    role_label = ROLE_LABELS.get(user["role"], user["role"].title())
+
+    with st.sidebar:
+        st.html(
+            '<div class="clr-app">CLR Portal</div>'
+            '<div class="clr-sub">Campus Learning Resources</div>'
+            '<div class="clr-user" style="margin-top:20px">'
+            f'<div class="clr-avatar">{escape(queries.initials(full_name))}</div>'
+            f'<div><div class="clr-user-name">{escape(full_name)}</div>'
+            f'<div class="clr-user-role">{escape(role_label)}'
+            + (f" · {escape(department)}" if department else "")
+            + "</div></div></div>"
+        )
+
+        for i, page in enumerate(pages):
+            with st.container(key=f"nav_{i}"):
+                st.page_link(page)
+
+        titles = [p.title for p in pages]
+        if current_title in titles:
+            current_idx = titles.index(current_title)
+            st.html(
+                f"<style>"
+                f".st-key-nav_{current_idx} [data-testid=stPageLink-NavLink] {{ background:#fff; }}"
+                f".st-key-nav_{current_idx} [data-testid=stPageLink-NavLink] p {{ font-weight:600; }}"
+                f"</style>"
+            )
+
+        st.divider()
+
+        if st.button("Log out", key="logout", type="secondary", width="stretch"):
+            session.log_out()
+            st.rerun()
