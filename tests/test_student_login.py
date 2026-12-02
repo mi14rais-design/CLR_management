@@ -114,7 +114,18 @@ def test_role_landing_shows_role_specific_permissions(database_ready):
     )
     assert "Aisha Ahmed" in student_text
     assert "Own bookings only" in student_text
+    assert "Enrolled" in student_text
     assert "Admin tools" not in student_text
+
+    staff_at = submit_login(start(), STAFF_ID, "Demo@2026")
+    staff_text = "\n".join(
+        [e.value for e in staff_at.markdown]
+        + [e.value for e in staff_at.title]
+        + [e.proto.body for e in staff_at.get("html")]
+    )
+    assert "Jordan Ellis" in staff_text
+    assert "Active account" in staff_text
+    assert "Enrolled" not in staff_text
 
     admin_at = submit_login(start(), ADMIN_ID, "Demo@2026")
     admin_text = "\n".join(
@@ -123,6 +134,8 @@ def test_role_landing_shows_role_specific_permissions(database_ready):
         + [e.proto.body for e in admin_at.get("html")]
     )
     assert "Alex Morgan" in admin_text
+    assert "Active account" in admin_text
+    assert "Enrolled" not in admin_text
     assert "Admin tools" in admin_text
 
 
