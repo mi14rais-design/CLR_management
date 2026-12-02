@@ -1,9 +1,10 @@
 """Database connection helpers for the CLR Portal.
 
 Uses DATABASE_URL from .env (falling back to src.DEFAULT_DATABASE_URL).
-Unlike the read-only analytics dashboard, the portal opens a standard
-read-write psycopg connection so booking actions can commit or roll back.
+Connections open with autocommit=True so read queries never leave idle
+transactions holding table locks; write operations wrap work in `transaction()`.
 """
+from contextlib import contextmanager
 import os
 
 import psycopg
@@ -15,11 +16,12 @@ from src import DEFAULT_DATABASE_URL
 
 
 def connect():
-    """Open a new PostgreSQL connection returning dict rows."""
+    """Open a new PostgreSQL connection returning dict rows (autocommit for reads)."""
     load_dotenv(os.path.join(os.getcwd(), ".env"))
     return psycopg.connect(
         os.environ.get("DATABASE_URL", DEFAULT_DATABASE_URL),
         row_factory=dict_row,
+        autocommit=True,
     )
 
 
@@ -33,14 +35,23 @@ def get_connection():
     return conn
 
 
+@contextmanager
+def transaction(conn):
+    """Run a write block in an explicit transaction (or nested savepoint in tests)."""
+    with conn.transaction():
+        yield
+
+
 def commit(conn):
-    """Commit the current transaction on `conn`."""
-    conn.commit()
+    """Commit if the connection is not in autocommit mode."""
+    if not conn.autocommit:
+        conn.commit()
 
 
 def rollback(conn):
-    """Roll back the current transaction on `conn`."""
-    conn.rollback()
+    """Roll back if the connection is not in autocommit mode."""
+    if not conn.autocommit:
+        conn.rollback()
 
 
 def reset_connection():
