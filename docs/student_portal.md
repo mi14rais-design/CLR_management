@@ -11,22 +11,16 @@ The **CLR Portal** (`student_portal/`) is the Streamlit frontend for students, s
    cd C:\Users\satvi\OneDrive\Desktop\Set\CLR_management
    ```
 
-2. **Activate the virtual environment:**
-   ```powershell
-   .\.venv\Scripts\Activate.ps1
-   ```
-   *(If PowerShell blocks script activation, you can skip activation and call `.\.venv\Scripts\python.exe` directly as shown below.)*
-
-3. **Start the CLR Portal app:**
+2. **Start the CLR Portal app:**
    ```powershell
    .\.venv\Scripts\python.exe -m streamlit run student_portal/app.py
    ```
-   *(Using `python.exe -m streamlit` works even when Windows Application Control blocks `.venv\Scripts\streamlit.exe`.)*
+   *(Using `.venv\Scripts\python.exe -m streamlit` works even if PowerShell blocks `.ps1` activation or Windows Application Control blocks `.venv\Scripts\streamlit.exe`.)*
 
-4. **Open in your browser:**
+3. **Open in your browser:**
    - Visit **http://localhost:8501**
 
-5. **Demo logins (password for every account: `Demo@2026`):**
+4. **Demo logins (password for every account: `Demo@2026`):**
 
    | Role | University ID | Email | Name |
    |---|---|---|---|
@@ -34,7 +28,7 @@ The **CLR Portal** (`student_portal/`) is the Streamlit frontend for students, s
    | Staff | `s1000002` | `jordan.ellis@uni.example.ac.uk` | Jordan Ellis |
    | Admin | `s1000001` | `alex.morgan@uni.example.ac.uk` | Alex Morgan |
 
-6. **How to stop the app:**
+5. **How to stop the app:**
    - Click inside the PowerShell terminal running Streamlit and press **`Ctrl + C`**.
 
 ### Restarting PostgreSQL, venv, or seeding the database (if needed)
@@ -43,32 +37,59 @@ The **CLR Portal** (`student_portal/`) is the Streamlit frontend for students, s
   Get-Service postgresql-x64-16
   Start-Service postgresql-x64-16
   ```
+- **Re-create or activate the virtual environment** (if ever needed):
+  ```powershell
+  python -m venv .venv
+  .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+  ```
 - **Re-seed the database with fresh demo data** (wipes existing rows first):
   ```powershell
   .\.venv\Scripts\python.exe -m flask --app src init-db --seed
   ```
-- **Run the test suite:**
+- **Run the full test suite:**
   ```powershell
   .\.venv\Scripts\python.exe -m pytest
   ```
 
 ---
 
+## Pages & Features
+
+- **Login (`student_portal/login.py`):** Sign in with University ID or email and password (`auth_service.authenticate()`), with inline empty-field checks, uniform invalid-credential errors, and clean session logout.
+- **Portal Home (`student_portal/views/home.py`):** Role-aware summary showing your role badge, University ID, department, course (for students), account status (`Enrolled` / `Withdrawn` for students; `Active account` / `Inactive account` for staff and admins), and role permissions.
+- **My Bookings (`student_portal/views/my_bookings.py`):** View and filter your own bookings (keyword, status, resource type, date range), reschedule/edit time and attendees (`booking_service.update_booking()` with conflict details and explicit notice that resource and reason cannot be changed), and cancel with a 24-hour late-cancellation warning and confirmation step.
+- **Find Availability (`student_portal/views/availability.py`):** Search free resources by date, time window, resource type, and minimum capacity (`booking_service.find_available_resources()`), inspect daily free windows (`booking_service.free_slots()`), and create a booking directly (`booking_service.create_booking()`).
+- **My Activity (`student_portal/views/my_activity.py`):** Personal metrics (bookings, hours booked, cancellations including within-24h late cancellations, upcoming/completed/no-show counts) and visual bar charts by resource, status, and week.
+- **Students — Admin Only (`student_portal/views/students.py`):** Search student accounts, inspect a student's profile and bookings, and create, reschedule, or cancel bookings on their behalf using `auth_service` and `booking_service`.
+
+---
+
 ## Design Decisions (Plain-English Summary for Q&A)
 
-### Login Page & Session Handling
-- **Same visual system as CLR Analytics:** Uses Streamlit and the existing `.streamlit/config.toml` palette (`#ffffff` main background, `#f0f2f6` 280px sidebar, `#31333f` text, `#ff4b4b` primary accent, `#257de0` focus/info blue) so the portal and analytics dashboard look like one unified product.
-- **Reusing backend authentication (`src/services/auth_service.py`):** Instead of writing separate password logic, `student_portal/login.py` calls `auth_service.authenticate(conn, login_id, password)`. This checks the stored Werkzeug `scrypt` hash and returns the exact same error (`"Invalid university ID/email or password."`) whether the ID is unknown or the password is wrong, preventing account enumeration.
-- **Session state & clean logout:** Authenticated user details (excluding `password_hash`) are kept in `st.session_state["user"]` via `student_portal/session.py`. Clicking **Log out** clears all user session keys while safely keeping or resetting the database connection.
-- **Role-based routing (`student_portal/roles/`):** `student`, `staff`, and `admin` each have their own `PAGES` list passed to `st.navigation(..., position="hidden")`, matching the pattern in `src/dashboard/roles/`. Unknown roles are blocked safely.
-- **Parameterised SQL & session scoping:** `student_portal/queries.py` uses `%s` parameterised queries only and fetches user profile data solely from `user["id"]` in the session.
-- **Accessibility & mobile layout:** Inputs have explicit labels, interactive controls show a high-contrast `#257de0` keyboard focus ring, role badges combine colour with text, and responsive CSS prevents heading clipping behind Streamlit's narrow-screen header and wraps long emails inside cards.
+- **Shared visual system & stack:** Built in Streamlit matching `.streamlit/config.toml` (`#ffffff` background, `#f0f2f6` 280px sidebar, `#31333f` text, `#ff4b4b` accent, `#257de0` focus/chart blue, `#f47230` warning/cancellation orange) so it merges cleanly alongside `src/dashboard/` (**CLR Analytics**).
+- **Privacy & session scoping (`student_portal/queries.py`):** All SQL queries are `%s` / `%(name)s` parameterised. Student bookings and student activity queries always filter by `session.current_user()["id"]`, never an ID read from the URL or page input, so students can never inspect other students' records.
+- **Non-blocking reads + safe transactions (`student_portal/db.py`, `actions.py`):** Connections open with `autocommit=True` so read queries never leave `idle in transaction` locks on PostgreSQL, while write actions wrap `booking_service` calls inside `with db.transaction(conn):`.
+- **Edit-booking scope:** The backend `booking_service.update_booking()` only permits updating `start_at`, `end_at`, and `attendees` (not `resource_id` or `reason`), so the UI exposes only those fields and explains the rule clearly on screen.
+- **24-hour cancellation warning:** The backend (`booking_service.cancel_booking()`) allows cancelling open bookings at any time while `src/dashboard/constants.py` defines `LATE_CANCEL_HOURS = 24` for analytics. The UI warns users before confirming when a booking starts within 24 hours without inventing a blocking rule.
+- **Accessibility & responsiveness:** Labelled inputs, keyboard `:focus-visible` outlines, colour + text status pills, and responsive `@media` rules so headings clear the mobile header bar and cards stack without horizontal overflow.
+
+---
+
+## Backend Permission Rules & Gaps (For Group Discussion)
+
+1. **Why the Students tab is Admin-only right now (`src/services/auth_service.py`):**
+   - `require_can_view_users(user)` calls `require_admin(user, "view the user list")` — blocks `staff` from searching or listing students.
+   - `check_change_booking(user, booking)` checks `if not is_admin(user) and booking["user_id"] != user["id"]` — blocks `staff` from rescheduling or cancelling a student's booking.
+   - `booking_owner(user, requested_user_id)` checks `if not is_admin(user)` — blocks `staff` from creating a booking on a student's behalf.
+   - **What would need to change in the backend to allow `staff` access:** Update those three checks in `src/services/auth_service.py` (and their corresponding tests in `tests/test_auth_service.py`) to permit `staff` alongside `admin` when viewing/managing student accounts (for example, adding a `can_manage_students(user)` helper for `role in ("staff", "admin")`, while keeping permanent `delete_booking` restricted to `admin`).
+2. **Per-student activity analytics (`My activity`):**
+   - `src/dashboard/analytics.py` aggregates campus-wide metrics without a `user_id` filter, and `booking_service.list_bookings` caps results at `limit=200`. Because backend/teammate files were kept untouched, `student_portal/queries.py` implements parameterised, session-scoped read-only SQL aggregations (`student_activity_summary`, `student_activity_by_resource`, `student_activity_weekly`).
 
 ---
 
 ## AI Assistance
 
-The following files for the Login Page milestone were drafted and verified with AI assistance (Antigravity):
-- `tests/test_student_login.py` — automated `pytest` / `AppTest` suite written first (TDD) covering empty input validation, valid student/staff/admin login by ID or email, uniform invalid-credential errors, role routing, logout, and database-down error handling.
-- `student_portal/__init__.py`, `student_portal/app.py`, `student_portal/constants.py`, `student_portal/db.py`, `student_portal/session.py`, `student_portal/queries.py`, `student_portal/styles.py`, `student_portal/login.py`, `student_portal/sidebar.py`, `student_portal/roles/`, and `student_portal/views/home.py`.
-- `docs/student_portal.md` — run instructions, plain-English design rationale, and AI disclosure.
+The following files for the CLR Portal (`student_portal/`) were created and verified with AI assistance (Antigravity) using a test-driven workflow (tests committed before implementation):
+- **Tests:** `tests/test_student_login.py`, `tests/test_student_bookings.py`, `tests/test_student_availability.py`, `tests/test_admin_students.py`, `tests/test_student_activity.py`.
+- **Application code:** `student_portal/app.py`, `constants.py`, `db.py`, `session.py`, `queries.py`, `actions.py`, `styles.py`, `login.py`, `sidebar.py`, `roles/` (`__init__.py`, `student.py`, `staff.py`, `admin.py`), and `views/` (`home.py`, `my_bookings.py`, `availability.py`, `my_activity.py`, `students.py`).
+- **Documentation:** `docs/student_portal.md`.
