@@ -11,6 +11,7 @@ PAGE_SPECS = (
     (str(_VIEWS / "home.py"), "Portal home", True),
     (str(_VIEWS / "my_bookings.py"), "My bookings", False),
     (str(_VIEWS / "availability.py"), "Find availability", False),
+    (str(_VIEWS / "my_activity.py"), "My activity", False),
     (str(_VIEWS / "students.py"), "Students", False),
 )
 

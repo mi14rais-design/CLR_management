@@ -5,6 +5,7 @@ never from URL parameters or arbitrary page inputs. Admin student-management
 queries enforce `src.services.auth_service.require_can_view_users` first.
 """
 from src.services import auth_service
+from student_portal.constants import LATE_CANCEL_HOURS
 
 
 def initials(name):
@@ -138,3 +139,66 @@ def admin_student_bookings(conn, user, student_id, **filters):
     """Return a student's bookings for an admin (enforces require_can_view_users)."""
     auth_service.require_can_view_users(user)
     return student_bookings(conn, student_id, **filters)
+
+
+def student_activity_summary(conn, user_id):
+    """Return personal booking totals, hours, and cancellations for `user_id` only."""
+    row = conn.execute(
+        """
+        SELECT COUNT(*) AS total_made,
+               COUNT(*) FILTER (WHERE b.status <> 'cancelled') AS active_bookings,
+               COUNT(*) FILTER (WHERE b.status = 'cancelled') AS cancelled,
+               COUNT(*) FILTER (
+                   WHERE b.status = 'cancelled'
+                     AND b.start_at - b.updated_at < make_interval(hours => %(late)s)
+               ) AS late_cancelled,
+               COUNT(*) FILTER (WHERE b.status = 'completed') AS completed,
+               COUNT(*) FILTER (WHERE b.status = 'no_show') AS no_shows,
+               COUNT(*) FILTER (WHERE b.status IN ('pending', 'confirmed')) AS upcoming,
+               COALESCE(
+                   SUM(EXTRACT(EPOCH FROM b.end_at - b.start_at) / 3600)
+                   FILTER (WHERE b.status <> 'cancelled'),
+                   0
+               )::float AS hours_booked
+        FROM bookings b
+        WHERE b.user_id = %(user_id)s::int
+        """,
+        {"user_id": user_id, "late": LATE_CANCEL_HOURS},
+    ).fetchone()
+    return row
+
+
+def student_activity_by_resource(conn, user_id):
+    """Return non-cancelled booking counts and hours per resource for `user_id` only."""
+    return conn.execute(
+        """
+        SELECT r.id AS resource_id,
+               r.name AS resource_name,
+               r.resource_type::text AS resource_type,
+               COUNT(b.id) AS bookings,
+               COALESCE(SUM(EXTRACT(EPOCH FROM b.end_at - b.start_at) / 3600), 0)::float AS hours
+        FROM bookings b
+        JOIN resources r ON r.id = b.resource_id
+        WHERE b.user_id = %(user_id)s::int
+          AND b.status <> 'cancelled'
+        GROUP BY r.id, r.name, r.resource_type
+        ORDER BY bookings DESC, hours DESC, r.name
+        """,
+        {"user_id": user_id},
+    ).fetchall()
+
+
+def student_activity_weekly(conn, user_id):
+    """Return weekly active vs cancelled booking counts for `user_id` only."""
+    return conn.execute(
+        """
+        SELECT date_trunc('week', b.start_at)::date AS week_start,
+               COUNT(*) FILTER (WHERE b.status <> 'cancelled') AS bookings,
+               COUNT(*) FILTER (WHERE b.status = 'cancelled') AS cancelled
+        FROM bookings b
+        WHERE b.user_id = %(user_id)s::int
+        GROUP BY 1
+        ORDER BY 1
+        """,
+        {"user_id": user_id},
+    ).fetchall()

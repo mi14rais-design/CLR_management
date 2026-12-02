@@ -92,6 +92,24 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .clr-booking-title { font-size: 17px; font-weight: 600; color: #31333f; }
 .clr-booking-meta { font-size: 14px; color: #5c5f6b; margin-top: 4px; line-height: 1.5; }
 .clr-empty { background: #e8f2fc; color: #004280; padding: 14px 16px; border-radius: 8px; font-size: 14px; }
+
+/* Activity charts (matching CLR Analytics) */
+.clr-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 16px; }
+@media (max-width: 900px) { .clr-grid2 { grid-template-columns: 1fr; } }
+.clr-bars { display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
+.clr-bar-row { display: grid; grid-template-columns: minmax(110px, 160px) 1fr 64px; gap: 10px; align-items: center; }
+.clr-bar-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #31333f; }
+.clr-track { height: 14px; background: #f0f2f6; border-radius: 4px; overflow: hidden; }
+.clr-fill { height: 14px; border-radius: 4px; }
+.clr-num { font-variant-numeric: tabular-nums; text-align: right; font-size: 13px; color: #31333f; }
+.clr-wbars { display: flex; gap: 8px; align-items: flex-end; height: 130px; padding-top: 8px; overflow-x: auto; }
+.clr-wbar { flex: 1; min-width: 44px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+.clr-wbar-pair { display: flex; gap: 3px; align-items: flex-end; width: 100%; justify-content: center; height: 92px; }
+.clr-wbar-b { width: 16px; border-radius: 3px 3px 0 0; }
+.clr-wbar-n { font-size: 11px; color: #31333f; margin-bottom: 3px; font-variant-numeric: tabular-nums; }
+.clr-wbar-lbl { font-size: 11px; color: #5c5f6b; margin-top: 4px; white-space: nowrap; }
+.clr-legend { display: flex; gap: 16px; font-size: 13px; color: #5c5f6b; margin-bottom: 6px; flex-wrap: wrap; }
+.clr-swatch { display: inline-block; width: 12px; height: 10px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
 </style>
 """
 
