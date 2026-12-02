@@ -7,6 +7,8 @@ what comes back and lay it out.
 
 Rules every figure follows, so the numbers agree across both pages:
 - a "booking" is any row that isn't cancelled (no-shows still count, the slot was held)
+- waiting-list entries (status 'waitlisted') are requests, not bookings, so every
+  query leaves them out: RANGE below does it for the date-range queries
 - a "finished" booking is one that's completed or a no-show
 - a booking belongs to the day and hour it starts in
 - the date range includes both end dates and is based on the day a booking starts
@@ -25,7 +27,9 @@ DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 # The date filter dropped into every query that uses the sidebar dates.
 # "< to + 1" rather than "<= to" so the whole of the last day is included.
-RANGE = "b.start_at >= %(d_from)s::date AND b.start_at < %(d_to)s::date + 1"
+# It also drops waiting-list entries, which never count as bookings.
+RANGE = ("b.start_at >= %(d_from)s::date AND b.start_at < %(d_to)s::date + 1"
+         " AND b.status <> 'waitlisted'")
 
 # Length of one booking in hours (EPOCH gives seconds, so divide by 3600)
 HOURS = "EXTRACT(EPOCH FROM b.end_at - b.start_at) / 3600"
@@ -59,7 +63,7 @@ def days_in_range(d_from, d_to):
 # default date range in the sidebar. Returns None if there are no bookings at all.
 def default_range(conn):
     row = conn.execute(
-        "SELECT min(start_at)::date AS first, max(start_at)::date AS last FROM bookings WHERE status <> 'cancelled'"
+        "SELECT min(start_at)::date AS first, max(start_at)::date AS last FROM bookings WHERE status NOT IN ('cancelled', 'waitlisted')"
     ).fetchone()
     return None if row["first"] is None else (row["first"], row["last"])
 
@@ -191,7 +195,7 @@ def weekly_trend(conn, d_from, d_to, resource_id=None):
 # booking, so reading week (week 6) starts five weeks after that.
 def reading_week_start(conn):
     first = conn.execute(
-        "SELECT date_trunc('week', min(start_at))::date AS w FROM bookings WHERE status <> 'cancelled'"
+        "SELECT date_trunc('week', min(start_at))::date AS w FROM bookings WHERE status NOT IN ('cancelled', 'waitlisted')"
     ).fetchone()["w"]
     return None if first is None else first + timedelta(weeks=READING_WEEK - 1)
 
@@ -309,7 +313,7 @@ def day_timeline(conn, resource_id, day):
         LEFT JOIN courses c ON c.id = u.course_id
         WHERE b.resource_id = %(resource_id)s
           AND b.start_at::date = %(day)s
-          AND b.status <> 'cancelled'
+          AND b.status NOT IN ('cancelled', 'waitlisted')
         ORDER BY b.start_at
         """,
         {"resource_id": resource_id, "day": day},

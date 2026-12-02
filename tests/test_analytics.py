@@ -1,7 +1,7 @@
 """Analytics queries checked against the expected values in the dashboard spec.
 
 The seed data must be generated for 2026-12-01 (python scripts/generate_seed.py
---today 2026-12-01; flask --app src seed-db). The full default range is
+--today 2026-12-01; python -m src.cli seed-db --yes). The full default range is
 5 Oct to 13 Dec 2026.
 """
 from datetime import date

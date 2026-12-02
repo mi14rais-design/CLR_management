@@ -6,20 +6,16 @@ updates or deletes is ever saved, so your data is left exactly as it was.
 
 Rules for test code: never call conn.commit().
 
-Before the first run, create the tables:  flask --app src init-db --seed
+Before the first run, create the tables:  python -m src.cli init-db --seed --yes
 """
-import os
-
 import psycopg
 import pytest
-from dotenv import load_dotenv
 from psycopg.rows import dict_row
 
-from src import DEFAULT_DATABASE_URL
+from src import config
 from src.db import SEED_FILE, run_sql_file
 
-load_dotenv()  # read DATABASE_URL from .env if present
-DATABASE_URL = os.environ.get("DATABASE_URL", DEFAULT_DATABASE_URL)
+DATABASE_URL = config.database_url()  # from .env if present
 
 
 @pytest.fixture(scope="session")
@@ -32,7 +28,7 @@ def database_ready():
     with check:
         has_tables = check.execute("SELECT to_regclass('public.bookings') IS NOT NULL").fetchone()[0]
     if not has_tables:
-        pytest.skip("Tables not found. Run: flask --app src init-db --seed")
+        pytest.skip("Tables not found. Run: python -m src.cli init-db --seed --yes")
 
 
 @pytest.fixture

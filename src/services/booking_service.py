@@ -1,8 +1,19 @@
-"""Booking operations: create, read, update, cancel, delete, availability.
+"""Booking operations: create, read, update, cancel, delete, availability,
+the waiting list and approvals.
 
 Business rules are checked here first so users get clear messages. The
 database constraints (clash EXCLUDE, capacity trigger, CHECKs) stay as a
 safety net, and their errors are translated into the same friendly errors.
+
+Waiting list: when a slot is taken, create_booking(..., waitlist=True) adds a
+'waitlisted' row instead of failing. It doesn't hold the slot. Whenever a slot
+is freed (cancel, reject, delete, a status change to cancelled, or a booking
+moved to another time) promote_waitlist() moves the oldest waiting entries
+that now fit into a real booking. Queue order is first come, first served
+(created_at); an entry that still doesn't fit is skipped, not blocked on.
+
+Approval: bookings that need_approval() (students booking equipment) start as
+'pending' and hold the slot until staff or an admin approves or rejects them.
 
 Functions never commit: the caller commits or rolls back.
 """
@@ -11,15 +22,23 @@ from datetime import datetime, time, timedelta
 from psycopg import errors as pg_errors
 
 from src.constants import (
+    APPROVAL_RESOURCE_TYPES,
+    APPROVAL_ROLES,
     BOOKING_STATUSES,
+    CANCELLABLE_STATUSES,
     CLOSING_HOUR,
-    FREES_SLOT_STATUS,
     MAX_BOOKING_HOURS,
     MAX_REASON_LENGTH,
+    NON_BLOCKING_STATUSES,
     OPEN_STATUSES,
     OPENING_HOUR,
+    WAITLISTED,
 )
 from src.errors import BookingClashError, NotFoundError, ValidationError
+
+# SQL condition: the booking holds its time slot (it isn't cancelled or waitlisted).
+# Built from constants only, never from user input.
+HOLDS_SLOT = "status NOT IN (" + ", ".join(f"'{s}'" for s in NON_BLOCKING_STATUSES) + ")"
 
 BOOKING_DETAIL_SQL = """
     SELECT b.*,
@@ -28,7 +47,15 @@ BOOKING_DETAIL_SQL = """
            r.location      AS resource_location,
            u.full_name     AS user_name,
            u.university_id AS user_university_id,
-           c.code          AS course_code
+           u.role          AS user_role,
+           c.code          AS course_code,
+           -- place in the queue (1 = next in line) for waiting-list entries
+           CASE WHEN b.status = 'waitlisted' THEN (
+               SELECT COUNT(*) + 1 FROM bookings w
+               WHERE w.status = 'waitlisted' AND w.resource_id = b.resource_id
+                 AND w.start_at < b.end_at AND b.start_at < w.end_at
+                 AND (w.created_at, w.id) < (b.created_at, b.id)
+           ) END AS waitlist_position
     FROM bookings b
     JOIN resources r ON r.id = b.resource_id
     JOIN users u     ON u.id = b.user_id
@@ -72,7 +99,8 @@ def _clean_reason(reason):
 
 def _get_resource(conn, resource_id):
     row = conn.execute(
-        "SELECT id, name, capacity, is_active FROM resources WHERE id = %s", (resource_id,)
+        "SELECT id, name, resource_type, capacity, is_active FROM resources WHERE id = %s",
+        (resource_id,),
     ).fetchone()
     if row is None:
         raise NotFoundError("Resource not found.")
@@ -80,11 +108,19 @@ def _get_resource(conn, resource_id):
 
 
 def _check_user(conn, user_id):
-    row = conn.execute("SELECT enrolled FROM users WHERE id = %s", (user_id,)).fetchone()
+    """The user a booking is for (id, role, enrolled); they must be enrolled."""
+    row = conn.execute("SELECT id, role, enrolled FROM users WHERE id = %s", (user_id,)).fetchone()
     if row is None:
         raise NotFoundError("User not found.")
     if not row["enrolled"]:
         raise ValidationError("This user is not enrolled and cannot make bookings.")
+    return row
+
+
+def needs_approval(resource_type, role):
+    """True if a booking of this resource type for a user with this role must
+    be approved by staff or an admin (students booking equipment)."""
+    return resource_type in APPROVAL_RESOURCE_TYPES and role in APPROVAL_ROLES
 
 
 def _check_attendees(resource, attendees):
@@ -113,9 +149,11 @@ def _write(conn, sql, params, resource_id, start_at, end_at, exclude_id=None):
     conn.execute("SAVEPOINT booking_write")
     try:
         row = conn.execute(sql, params).fetchone()
-    except pg_errors.ExclusionViolation:
-        # Someone else booked the slot between our check and the write.
+    except pg_errors.ExclusionViolation as exc:
         conn.execute("ROLLBACK TO SAVEPOINT booking_write")
+        if exc.diag.constraint_name == "bookings_one_waitlist_place":
+            raise ValidationError("You are already on the waiting list for that time.") from None
+        # Someone else booked the slot between our check and the write.
         _raise_clash(find_clashes(conn, resource_id, start_at, end_at, exclude_id))
     except pg_errors.CheckViolation as exc:
         conn.execute("ROLLBACK TO SAVEPOINT booking_write")
@@ -128,18 +166,18 @@ def _write(conn, sql, params, resource_id, start_at, end_at, exclude_id=None):
 # Clashes and availability
 # ---------------------------------------------------------------------------
 def find_clashes(conn, resource_id, start_at, end_at, exclude_id=None):
-    """Bookings (not cancelled) on this resource that overlap [start_at, end_at)."""
+    """Bookings holding a slot on this resource that overlap [start_at, end_at)."""
     return conn.execute(
-        """
+        f"""
         SELECT id, user_id, status, start_at, end_at
         FROM bookings
         WHERE resource_id = %s
-          AND status <> %s
+          AND {HOLDS_SLOT}
           AND start_at < %s AND %s < end_at
           AND (%s::int IS NULL OR id <> %s::int)
         ORDER BY start_at
         """,
-        (resource_id, FREES_SLOT_STATUS, end_at, start_at, exclude_id, exclude_id),
+        (resource_id, end_at, start_at, exclude_id, exclude_id),
     ).fetchall()
 
 
@@ -147,7 +185,7 @@ def find_available_resources(conn, start_at, end_at, resource_type=None, min_cap
     """Active resources that are free for the whole of [start_at, end_at)."""
     validate_times(start_at, end_at)
     return conn.execute(
-        """
+        f"""
         SELECT r.id, r.name, r.resource_type, r.location, r.capacity
         FROM resources r
         WHERE r.is_active
@@ -156,11 +194,11 @@ def find_available_resources(conn, start_at, end_at, resource_type=None, min_cap
           AND NOT EXISTS (
                 SELECT 1 FROM bookings b
                 WHERE b.resource_id = r.id
-                  AND b.status <> %s
+                  AND b.{HOLDS_SLOT}
                   AND b.start_at < %s AND %s < b.end_at)
         ORDER BY r.resource_type, r.name
         """,
-        (min_capacity, resource_type, resource_type, FREES_SLOT_STATUS, end_at, start_at),
+        (min_capacity, resource_type, resource_type, end_at, start_at),
     ).fetchall()
 
 
@@ -170,13 +208,13 @@ def free_slots(conn, resource_id, day):
     opens = datetime.combine(day, time(OPENING_HOUR))
     closes = datetime.combine(day, time(CLOSING_HOUR))
     taken = conn.execute(
-        """
+        f"""
         SELECT start_at, end_at FROM bookings
-        WHERE resource_id = %s AND status <> %s
+        WHERE resource_id = %s AND {HOLDS_SLOT}
           AND start_at < %s AND %s < end_at
         ORDER BY start_at
         """,
-        (resource_id, FREES_SLOT_STATUS, closes, opens),
+        (resource_id, closes, opens),
     ).fetchall()
 
     slots, cursor = [], opens
@@ -202,9 +240,16 @@ def create_booking(
     reason=None,
     attendees=1,
     status="confirmed",
+    waitlist=False,
     now=None,
 ):
-    """Create a booking and return it. `now` defaults to the current time."""
+    """Create a booking and return it. `now` defaults to the current time.
+
+    If the booking needs approval (see needs_approval) its status is 'pending'
+    whatever `status` says. If the slot is taken and `waitlist` is True, the
+    booking joins the waiting list (status 'waitlisted') instead of failing;
+    the returned row's waitlist_position says where it is in the queue.
+    """
     if status not in OPEN_STATUSES:
         raise ValidationError("A new booking's status must be pending or confirmed.")
     validate_times(start_at, end_at, now or datetime.now())
@@ -212,23 +257,42 @@ def create_booking(
     resource = _get_resource(conn, resource_id)
     if not resource["is_active"]:
         raise ValidationError(f"{resource['name']} is no longer available for booking.")
-    _check_user(conn, user_id)
+    user = _check_user(conn, user_id)
     _check_attendees(resource, attendees)
+    if needs_approval(resource["resource_type"], user["role"]):
+        status = "pending"
+
+    def insert(new_status):
+        row = _write(
+            conn,
+            """
+            INSERT INTO bookings (user_id, resource_id, status, start_at, end_at, reason, attendees)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            RETURNING id
+            """,
+            (user_id, resource_id, new_status, start_at, end_at, reason, attendees),
+            resource_id, start_at, end_at,
+        )
+        return get_booking(conn, row["id"])
 
     conflicts = find_clashes(conn, resource_id, start_at, end_at)
     if conflicts:
-        _raise_clash(conflicts)
+        if not waitlist:
+            _raise_clash(conflicts)
+        return _join_waitlist(conn, insert, user_id, conflicts)
+    try:
+        return insert(status)
+    except BookingClashError as exc:
+        # Someone took the slot a moment ago, between our check and the insert
+        if not waitlist:
+            raise
+        return _join_waitlist(conn, insert, user_id, exc.conflicts)
 
-    return _write(
-        conn,
-        """
-        INSERT INTO bookings (user_id, resource_id, status, start_at, end_at, reason, attendees)
-        VALUES (%s, %s, %s, %s, %s, %s, %s)
-        RETURNING *
-        """,
-        (user_id, resource_id, status, start_at, end_at, reason, attendees),
-        resource_id, start_at, end_at,
-    )
+
+def _join_waitlist(conn, insert, user_id, conflicts):
+    if any(c["user_id"] == user_id for c in conflicts):
+        raise ValidationError("You already have this resource booked at an overlapping time.")
+    return insert(WAITLISTED)
 
 
 # ---------------------------------------------------------------------------
@@ -288,11 +352,21 @@ def update_booking(conn, booking_id, *, start_at=None, end_at=None, attendees=No
     Only these three can change; the resource, user and reason are fixed once
     booked (cancel and rebook to change them). Omitted fields keep their value.
     Attendees must stay between 1 and the resource's capacity.
+
+    A confirmed booking that needs approval goes back to 'pending' when it is
+    changed, so an approved request can't be stretched afterwards. If the
+    booking moves, the time it gave up is offered to the waiting list; the
+    returned row's "promoted" lists any waiting entries that got a booking.
     """
     if start_at is None and end_at is None and attendees is None:
         raise ValidationError("Nothing to change: give a new start, end or number of attendees.")
 
     current = get_booking(conn, booking_id)
+    if current["status"] == WAITLISTED:
+        raise ValidationError(
+            "A waiting-list entry cannot be changed. Cancel it and join the waiting list "
+            "again for the new time."
+        )
     if current["status"] not in OPEN_STATUSES:
         raise ValidationError(f"A {current['status']} booking cannot be changed.")
 
@@ -308,49 +382,178 @@ def update_booking(conn, booking_id, *, start_at=None, end_at=None, attendees=No
     if conflicts:
         _raise_clash(conflicts)
 
-    return _write(
+    new_status = current["status"]
+    if new_status == "confirmed" and needs_approval(current["resource_type"], current["user_role"]):
+        new_status = "pending"
+
+    row = _write(
         conn,
         """
         UPDATE bookings
-        SET start_at = %s, end_at = %s, attendees = %s
+        SET start_at = %s, end_at = %s, attendees = %s, status = %s
         WHERE id = %s
         RETURNING *
         """,
-        (new_start, new_end, new_attendees, booking_id),
+        (new_start, new_end, new_attendees, new_status, booking_id),
         current["resource_id"], new_start, new_end, exclude_id=booking_id,
     )
+    row["promoted"] = (
+        promote_waitlist(conn, current["resource_id"], current["start_at"], current["end_at"], now)
+        if times_changed else []
+    )
+    return row
 
 
 # ---------------------------------------------------------------------------
 # Status changes and delete
 # ---------------------------------------------------------------------------
-def cancel_booking(conn, booking_id):
-    """Cancel a pending/confirmed booking (frees the slot, keeps the history)."""
+def _holds_slot(status):
+    return status not in NON_BLOCKING_STATUSES
+
+
+def cancel_booking(conn, booking_id, now=None):
+    """Cancel a booking or leave the waiting list (frees the slot, keeps the history).
+
+    The returned row's "promoted" lists waiting-list entries that got the freed slot.
+    """
     current = get_booking(conn, booking_id)
     if current["status"] == "cancelled":
         raise ValidationError("This booking is already cancelled.")
-    if current["status"] not in OPEN_STATUSES:
+    if current["status"] not in CANCELLABLE_STATUSES:
         raise ValidationError(f"A {current['status']} booking cannot be cancelled.")
-    return conn.execute(
+    row = conn.execute(
         "UPDATE bookings SET status = 'cancelled' WHERE id = %s RETURNING *", (booking_id,)
     ).fetchone()
+    row["promoted"] = (
+        promote_waitlist(conn, current["resource_id"], current["start_at"], current["end_at"], now)
+        if _holds_slot(current["status"]) else []
+    )
+    return row
 
 
-def set_status(conn, booking_id, status):
-    """Set any status, e.g. staff marking a booking completed or no_show."""
+def set_status(conn, booking_id, status, now=None):
+    """Set any status, e.g. staff marking a booking completed or no_show.
+
+    Entries join the waiting list only through create_booking(waitlist=True),
+    so 'waitlisted' can't be set here. If the change frees the slot, waiting
+    entries are promoted ("promoted" in the returned row).
+    """
     if status not in BOOKING_STATUSES:
         raise ValidationError(f"Unknown status: {status}.")
+    if status == WAITLISTED:
+        raise ValidationError("Bookings join the waiting list when they are made (book --waitlist).")
     current = get_booking(conn, booking_id)
-    return _write(
+    row = _write(
         conn,
         "UPDATE bookings SET status = %s WHERE id = %s RETURNING *",
         (status, booking_id),
         current["resource_id"], current["start_at"], current["end_at"], exclude_id=booking_id,
     )
+    frees_slot = _holds_slot(current["status"]) and not _holds_slot(status)
+    row["promoted"] = (
+        promote_waitlist(conn, current["resource_id"], current["start_at"], current["end_at"], now)
+        if frees_slot else []
+    )
+    return row
 
 
-def delete_booking(conn, booking_id):
-    """Permanently delete a booking (admin only; normally cancel instead)."""
-    deleted = conn.execute("DELETE FROM bookings WHERE id = %s RETURNING id", (booking_id,)).fetchone()
+def delete_booking(conn, booking_id, now=None):
+    """Permanently delete a booking (admin only; normally cancel instead).
+
+    Returns the waiting-list entries that were promoted into the freed slot.
+    """
+    deleted = conn.execute(
+        "DELETE FROM bookings WHERE id = %s RETURNING resource_id, status, start_at, end_at",
+        (booking_id,),
+    ).fetchone()
     if deleted is None:
         raise NotFoundError("Booking not found.")
+    if not _holds_slot(deleted["status"]):
+        return []
+    return promote_waitlist(conn, deleted["resource_id"], deleted["start_at"], deleted["end_at"], now)
+
+
+# ---------------------------------------------------------------------------
+# Waiting list
+# ---------------------------------------------------------------------------
+def promote_waitlist(conn, resource_id, start_at, end_at, now=None):
+    """Give a freed slot to the waiting list and return the promoted bookings.
+
+    Looks at waiting entries for this resource that overlap the freed time
+    [start_at, end_at) and haven't started yet, oldest first. Each one that now
+    fits (no clash) becomes a booking: 'pending' if it needs approval, otherwise
+    'confirmed'. One that still doesn't fit keeps its place in the queue.
+
+    The rows are locked (FOR UPDATE) so two cancellations at the same moment
+    can't promote the same entry twice, and the clash constraint still guards
+    every promotion.
+    """
+    now = now or datetime.now()
+    waiting = conn.execute(
+        """
+        SELECT b.id, b.start_at, b.end_at, u.role, u.enrolled, r.resource_type, r.is_active
+        FROM bookings b
+        JOIN users u ON u.id = b.user_id
+        JOIN resources r ON r.id = b.resource_id
+        WHERE b.resource_id = %s AND b.status = 'waitlisted'
+          AND b.start_at < %s AND %s < b.end_at
+          AND b.start_at >= %s
+        ORDER BY b.created_at, b.id
+        FOR UPDATE OF b
+        """,
+        (resource_id, end_at, start_at, now),
+    ).fetchall()
+
+    promoted = []
+    for w in waiting:
+        if not (w["enrolled"] and w["is_active"]):
+            continue
+        if find_clashes(conn, resource_id, w["start_at"], w["end_at"], exclude_id=w["id"]):
+            continue
+        new_status = "pending" if needs_approval(w["resource_type"], w["role"]) else "confirmed"
+        try:
+            _write(
+                conn,
+                "UPDATE bookings SET status = %s WHERE id = %s RETURNING id",
+                (new_status, w["id"]),
+                resource_id, w["start_at"], w["end_at"], exclude_id=w["id"],
+            )
+        except BookingClashError:
+            continue  # taken a moment ago by someone else; stay in the queue
+        promoted.append(get_booking(conn, w["id"]))
+    return promoted
+
+
+def list_waitlist(conn, resource_id=None, user_id=None, day=None):
+    """Waiting-list entries with their queue position, in queue order."""
+    return conn.execute(
+        BOOKING_DETAIL_SQL
+        + """
+        WHERE b.status = 'waitlisted'
+          AND (%(resource_id)s::int IS NULL OR b.resource_id = %(resource_id)s::int)
+          AND (%(user_id)s::int IS NULL OR b.user_id = %(user_id)s::int)
+          AND (%(day)s::date IS NULL OR b.start_at::date = %(day)s::date)
+        ORDER BY b.resource_id, b.start_at, b.created_at, b.id
+        """,
+        {"resource_id": resource_id, "user_id": user_id, "day": day},
+    ).fetchall()
+
+
+# ---------------------------------------------------------------------------
+# Approvals
+# ---------------------------------------------------------------------------
+def approve_booking(conn, booking_id):
+    """Confirm a pending booking (staff or admin)."""
+    current = get_booking(conn, booking_id)
+    if current["status"] != "pending":
+        raise ValidationError(f"Only pending bookings can be approved (this one is {current['status']}).")
+    conn.execute("UPDATE bookings SET status = 'confirmed' WHERE id = %s", (booking_id,))
+    return get_booking(conn, booking_id)
+
+
+def reject_booking(conn, booking_id, now=None):
+    """Turn down a pending booking: it is cancelled and the slot goes to the waiting list."""
+    current = get_booking(conn, booking_id)
+    if current["status"] != "pending":
+        raise ValidationError(f"Only pending bookings can be rejected (this one is {current['status']}).")
+    return cancel_booking(conn, booking_id, now)

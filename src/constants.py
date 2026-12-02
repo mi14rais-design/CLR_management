@@ -14,13 +14,25 @@ RESOURCE_TYPES = (
     "group_space",
 )
 
-BOOKING_STATUSES = ("pending", "confirmed", "cancelled", "completed", "no_show")
+BOOKING_STATUSES = ("pending", "confirmed", "cancelled", "completed", "no_show", "waitlisted")
 
-# Every status except 'cancelled' occupies its time slot (see the clash constraint).
-FREES_SLOT_STATUS = "cancelled"
+# A waiting-list entry: a place in the queue for a slot someone else holds.
+WAITLISTED = "waitlisted"
 
-# Statuses a booking can still be changed or cancelled from.
+# These statuses do NOT occupy their time slot; every other status does
+# (see the bookings_no_clash constraint in schema.sql).
+NON_BLOCKING_STATUSES = ("cancelled", WAITLISTED)
+
+# Statuses a booking can still be changed from (start, end, attendees).
 OPEN_STATUSES = ("pending", "confirmed")
+
+# Statuses a booking can be cancelled from (leaving the waiting list is a cancel).
+CANCELLABLE_STATUSES = ("pending", "confirmed", WAITLISTED)
+
+# Bookings that need staff/admin approval start as 'pending': these resource
+# types, when booked for a user with one of these roles.
+APPROVAL_RESOURCE_TYPES = ("equipment",)
+APPROVAL_ROLES = ("student",)
 
 # ---------------------------------------------------------------------------
 # Booking rules

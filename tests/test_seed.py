@@ -70,6 +70,18 @@ def test_midweek_is_busier_than_weekend(seeded):
     assert by_day[3] > by_day[6] and by_day[3] > by_day[7]  # Wed vs Sat, Sun
 
 
+def test_every_waiting_list_entry_is_queued_behind_a_live_booking(seeded):
+    """Demo waiting lists: each entry waits for a slot someone else holds."""
+    assert scalar(seeded, "SELECT COUNT(*) FROM bookings WHERE status = 'waitlisted'") > 0
+    assert scalar(
+        seeded,
+        "SELECT COUNT(*) FROM bookings w WHERE w.status = 'waitlisted' AND NOT EXISTS ("
+        "  SELECT 1 FROM bookings l WHERE l.resource_id = w.resource_id AND l.user_id <> w.user_id"
+        "  AND l.status IN ('pending', 'confirmed')"
+        "  AND l.start_at < w.end_at AND w.start_at < l.end_at)",
+    ) == 0
+
+
 def test_a_cancelled_booking_overlaps_a_live_one(seeded):
     """Demo case: cancelled bookings never block a slot."""
     assert scalar(

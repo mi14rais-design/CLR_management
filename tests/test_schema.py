@@ -220,6 +220,25 @@ def test_cancelled_booking_does_not_block_the_slot(add_booking):
     assert add_booking(START, END) > 0
 
 
+def test_waitlisted_entries_do_not_block_the_slot(add_booking, ids):
+    add_booking(START, END)
+    assert add_booking(START, END, status="waitlisted", user=ids["staff"]) > 0
+    assert add_booking(START, END, status="waitlisted") > 0  # several people can wait
+
+
+def test_same_user_cannot_wait_twice_for_overlapping_times(add_booking):
+    add_booking(START, END, status="waitlisted")
+    with pytest.raises(errors.ExclusionViolation, match="bookings_one_waitlist_place"):
+        add_booking("2099-12-01 10:30:00", "2099-12-01 11:30:00", status="waitlisted")
+
+
+def test_promoting_a_waiting_entry_into_a_taken_slot_is_rejected(conn, add_booking, ids):
+    add_booking(START, END)
+    waiting = add_booking(START, END, status="waitlisted", user=ids["staff"])
+    with pytest.raises(errors.ExclusionViolation, match="bookings_no_clash"):
+        conn.execute("UPDATE bookings SET status = 'confirmed' WHERE id = %s", (waiting,))
+
+
 def test_same_time_on_a_different_resource_is_allowed(add_booking, ids):
     add_booking(START, END)
     assert add_booking(START, END, resource=ids["lab"]) > 0

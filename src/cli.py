@@ -1,17 +1,20 @@
-"""Command-line interface for the CLR booking system (no Flask needed).
+"""Command-line interface for the CLR booking system.
 
-Talks to PostgreSQL directly through the same service functions the web app
-will use. Run from the project folder:
+Talks to PostgreSQL directly through the service functions in src/services.
+Run from the project folder:
 
+    python -m src.cli init-db --seed --yes  (first time only: build the tables, load demo data)
     python -m src.cli login u2600001        (asks for the password)
     python -m src.cli whoami
     python -m src.cli resources
     python -m src.cli book --resource 4 --start "2026-12-02 10:00" --end "2026-12-02 11:00"
+    python -m src.cli book --resource 4 --start "2026-12-02 10:00" --end "2026-12-02 11:00" --waitlist
+    python -m src.cli waitlist
     python -m src.cli logout
 
-Every command except login needs a login session. What each role may do is
+Every command except login, logout, init-db and seed-db needs a login session. What each role may do is
 defined in src/services/auth_service.py. Read commands never change data;
-book, update, cancel, status and delete commit their change.
+book, update, cancel, approve, reject, status and delete commit their change.
 """
 import argparse
 import getpass
@@ -24,16 +27,16 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import psycopg
-from dotenv import load_dotenv
 from psycopg.rows import dict_row
 
-from src.constants import BOOKING_STATUSES, RESOURCE_TYPES, ROLES
+from src import config
+from src import db as setup_db
+from src.constants import BOOKING_STATUSES, RESOURCE_TYPES, ROLES, WAITLISTED
 from src.errors import AuthenticationError, BookingClashError, ServiceError
 from src.services import auth_service as auth
 from src.services import booking_service as bookings
 from src.services import resource_service as resources
 
-DEFAULT_DATABASE_URL = "postgresql://postgres:postgres@localhost:5432/clr"
 SESSION_FILE = Path(os.getcwd()) / "instance" / "cli_session.json"  # instance/ is gitignored
 SESSION_HOURS = 8
 
@@ -42,8 +45,7 @@ SESSION_HOURS = 8
 # Helpers
 # ---------------------------------------------------------------------------
 def connect():
-    url = os.environ.get("DATABASE_URL", DEFAULT_DATABASE_URL)
-    return psycopg.connect(url, row_factory=dict_row)
+    return psycopg.connect(config.database_url(), row_factory=dict_row)
 
 
 # ---------------------------------------------------------------------------
@@ -151,15 +153,40 @@ def print_table(rows, columns):
     print(f"\n{len(rows)} row(s)")
 
 
+HIDDEN_FIELDS = {"password_hash", "user_role", "promoted"}
+
+
 def print_record(row):
-    width = max(len(k) for k in row)
-    for k, v in row.items():
-        if k != "password_hash":
-            print(f"{k.ljust(width)}  {fmt(v)}")
+    shown = {k: v for k, v in row.items()
+             if k not in HIDDEN_FIELDS and not (k == "waitlist_position" and v is None)}
+    width = max(len(k) for k in shown)
+    for k, v in shown.items():
+        print(f"{k.ljust(width)}  {fmt(v)}")
+
+
+def status_label(row):
+    """'waitlisted #2' for a waiting-list entry (its place in the queue), else the status."""
+    if row["status"] == WAITLISTED and row.get("waitlist_position"):
+        return f"waitlisted #{row['waitlist_position']}"
+    return row["status"]
+
+
+def with_status_labels(rows):
+    for r in rows:
+        r["status_label"] = status_label(r)
+    return rows
+
+
+def report_promoted(promoted):
+    """Tell the user which waiting-list entries got the freed slot."""
+    for b in promoted:
+        what = "confirmed" if b["status"] == "confirmed" else "pending (needs staff/admin approval)"
+        print(f"Waiting list: booking #{b['id']} for {b['user_name']} "
+              f"({fmt(b['start_at'])} - {b['end_at']:%H:%M}) is now {what}.")
 
 
 BOOKING_COLUMNS = [
-    ("id", "ID"), ("start_at", "Start"), ("end_at", "End"), ("status", "Status"),
+    ("id", "ID"), ("start_at", "Start"), ("end_at", "End"), ("status_label", "Status"),
     ("resource_name", "Resource"), ("user_name", "Booked by"), ("attendees", "People"),
 ]
 
@@ -172,6 +199,31 @@ def cmd_login(conn, args, user):
     found = auth.authenticate(conn, args.login, password)
     expires = save_session(found["id"])
     print(f"Logged in as {found['full_name']} ({found['role']}) until {expires.replace('T', ' ')}.")
+
+
+def cmd_init_db(conn, args, user):
+    if not args.yes:
+        print("This deletes every table and ALL data, then rebuilds the empty tables"
+              + (" and loads the demo data." if args.seed else "."))
+        print("Run again with --yes to confirm.")
+        return
+    setup_db.init_db(conn)
+    conn.commit()
+    print("Built the tables.")
+    if args.seed:
+        setup_db.seed_db(conn)
+        conn.commit()
+        print("Loaded the demo data.")
+
+
+def cmd_seed_db(conn, args, user):
+    if not args.yes:
+        print("This deletes ALL users, resources and bookings and loads the demo data in their place.")
+        print("Run again with --yes to confirm.")
+        return
+    setup_db.seed_db(conn)
+    conn.commit()
+    print("Loaded the demo data.")
 
 
 def cmd_logout(conn, args, user):
@@ -220,7 +272,7 @@ def cmd_bookings(conn, args, user):
         resource_id=args.resource, status=args.status,
         date_from=args.date_from, date_to=args.date_to, limit=args.limit,
     )
-    print_table(rows, BOOKING_COLUMNS)
+    print_table(with_status_labels(rows), BOOKING_COLUMNS)
 
 
 def cmd_booking(conn, args, user):
@@ -254,44 +306,88 @@ def cmd_available(conn, args, user):
 def cmd_book(conn, args, user):
     row = bookings.create_booking(
         conn, user_id=auth.booking_owner(user, args.user), resource_id=args.resource,
-        start_at=args.start,
-        end_at=args.end, reason=args.reason, attendees=args.attendees,
+        start_at=args.start, end_at=args.end, reason=args.reason, attendees=args.attendees,
+        waitlist=args.waitlist,
     )
     conn.commit()
-    print(f"Booking #{row['id']} created.\n")
-    print_record(bookings.get_booking(conn, row["id"]))
+    if row["status"] == WAITLISTED:
+        print(f"{row['resource_name']} is already booked at that time, so you have joined the waiting list.")
+        print(f"Booking #{row['id']} is number {row['waitlist_position']} in the queue. It becomes a "
+              f"booking automatically if the slot frees up.\n")
+    elif row["status"] == "pending":
+        print(f"Booking #{row['id']} created. It needs approval from staff or an admin "
+              f"before it is confirmed.\n")
+    else:
+        print(f"Booking #{row['id']} created.\n")
+    print_record(row)
 
 
 def cmd_update(conn, args, user):
     """Start, end and attendees only; the service enforces that and the capacity limit."""
     before = bookings.get_booking(conn, args.id)
     auth.check_change_booking(user, before)
-    bookings.update_booking(
+    result = bookings.update_booking(
         conn, args.id, start_at=args.start, end_at=args.end, attendees=args.attendees,
     )
     conn.commit()
     after = bookings.get_booking(conn, args.id)
 
     print(f"Booking #{args.id} updated.\n")
-    for key in ("start_at", "end_at", "attendees"):
+    for key in ("start_at", "end_at", "attendees", "status"):
         if before[key] != after[key]:
             print(f"  {key}: {fmt(before[key])} -> {fmt(after[key])}")
+    if before["status"] != after["status"] == "pending":
+        print("  (changed equipment bookings need approval again)")
     print()
     print_record(after)
+    report_promoted(result["promoted"])
 
 
 def cmd_cancel(conn, args, user):
-    auth.check_change_booking(user, bookings.get_booking(conn, args.id))
-    bookings.cancel_booking(conn, args.id)
+    booking = bookings.get_booking(conn, args.id)
+    auth.check_change_booking(user, booking)
+    result = bookings.cancel_booking(conn, args.id)
     conn.commit()
-    print(f"Booking #{args.id} cancelled.")
+    if booking["status"] == WAITLISTED:
+        print(f"Booking #{args.id} cancelled: left the waiting list.")
+    else:
+        print(f"Booking #{args.id} cancelled.")
+    report_promoted(result["promoted"])
+
+
+def cmd_waitlist(conn, args, user):
+    rows = bookings.list_waitlist(
+        conn, resource_id=args.resource, user_id=auth.bookings_filter_user(user, args.user), day=args.date,
+    )
+    print_table(rows, [
+        ("resource_name", "Resource"), ("start_at", "Start"), ("end_at", "End"),
+        ("waitlist_position", "Queue #"), ("id", "Booking ID"), ("user_name", "Waiting"),
+        ("created_at", "Joined"),
+    ])
+
+
+def cmd_approve(conn, args, user):
+    auth.check_approve_booking(user)
+    row = bookings.approve_booking(conn, args.id)
+    conn.commit()
+    print(f"Booking #{args.id} approved: {row['resource_name']}, {fmt(row['start_at'])} - "
+          f"{row['end_at']:%H:%M} for {row['user_name']} is confirmed.")
+
+
+def cmd_reject(conn, args, user):
+    auth.check_approve_booking(user)
+    result = bookings.reject_booking(conn, args.id)
+    conn.commit()
+    print(f"Booking #{args.id} rejected (cancelled).")
+    report_promoted(result["promoted"])
 
 
 def cmd_status(conn, args, user):
     auth.require_admin(user, "set a booking's status")
-    bookings.set_status(conn, args.id, args.status)
+    result = bookings.set_status(conn, args.id, args.status)
     conn.commit()
     print(f"Booking #{args.id} is now {args.status}.")
+    report_promoted(result["promoted"])
 
 
 def cmd_delete(conn, args, user):
@@ -302,9 +398,10 @@ def cmd_delete(conn, args, user):
               f"{fmt(booking['start_at'])}, {booking['user_name']}). It cannot be undone.")
         print("Run again with --yes to confirm, or use `cancel` to keep the history.")
         return
-    bookings.delete_booking(conn, args.id)
+    promoted = bookings.delete_booking(conn, args.id)
     conn.commit()
     print(f"Booking #{args.id} permanently deleted.")
+    report_promoted(promoted)
 
 
 # ---------------------------------------------------------------------------
@@ -313,6 +410,15 @@ def cmd_delete(conn, args, user):
 def build_parser():
     p = argparse.ArgumentParser(prog="python -m src.cli", description="CLR booking system")
     sub = p.add_subparsers(dest="command", required=True, metavar="COMMAND")
+
+    s = sub.add_parser("init-db", help="setup: delete everything and rebuild the tables")
+    s.add_argument("--seed", action="store_true", help="also load the demo data")
+    s.add_argument("--yes", action="store_true", help="confirm (all data is deleted)")
+    s.set_defaults(func=cmd_init_db, needs_login=False)
+
+    s = sub.add_parser("seed-db", help="setup: replace all data with the demo data")
+    s.add_argument("--yes", action="store_true", help="confirm (all data is replaced)")
+    s.set_defaults(func=cmd_seed_db, needs_login=False)
 
     s = sub.add_parser("login", help="log in with your university ID or email")
     s.add_argument("login", metavar="ID_OR_EMAIL")
@@ -370,6 +476,8 @@ def build_parser():
     s.add_argument("--end", nargs="+", action=DateTimeAction, required=True, metavar=("DATE", "TIME"))
     s.add_argument("--reason")
     s.add_argument("--attendees", type=int, default=1)
+    s.add_argument("--waitlist", action="store_true",
+                   help="if the slot is taken, join its waiting list instead of failing")
     s.set_defaults(func=cmd_book)
 
     s = sub.add_parser(
@@ -383,13 +491,27 @@ def build_parser():
     s.add_argument("--attendees", type=int, help="1 up to the resource's capacity")
     s.set_defaults(func=cmd_update)
 
-    s = sub.add_parser("cancel", help="cancel a booking (saves to the database)")
+    s = sub.add_parser("cancel", help="cancel a booking or leave a waiting list (saves to the database)")
     s.add_argument("id", type=int)
     s.set_defaults(func=cmd_cancel)
 
+    s = sub.add_parser("waitlist", help="waiting-list entries in queue order (students: own only)")
+    s.add_argument("--resource", type=int)
+    s.add_argument("--user", type=int, help="staff and admin only")
+    s.add_argument("--date", type=parse_date, metavar="YYYY-MM-DD")
+    s.set_defaults(func=cmd_waitlist)
+
+    s = sub.add_parser("approve", help="staff/admin: confirm a pending booking (saves to the database)")
+    s.add_argument("id", type=int)
+    s.set_defaults(func=cmd_approve)
+
+    s = sub.add_parser("reject", help="staff/admin: turn down a pending booking (saves to the database)")
+    s.add_argument("id", type=int)
+    s.set_defaults(func=cmd_reject)
+
     s = sub.add_parser("status", help="admin: set any booking status (saves to the database)")
     s.add_argument("id", type=int)
-    s.add_argument("status", choices=BOOKING_STATUSES)
+    s.add_argument("status", choices=[st for st in BOOKING_STATUSES if st != WAITLISTED])
     s.set_defaults(func=cmd_status)
 
     s = sub.add_parser("delete", help="admin: permanently delete a booking")
@@ -402,7 +524,7 @@ def build_parser():
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
-    load_dotenv(os.path.join(os.getcwd(), ".env"))
+    config.load_env()
     try:
         conn = connect()
     except psycopg.OperationalError as exc:
@@ -425,6 +547,8 @@ def main(argv=None):
             for c in exc.conflicts:
                 print(f"  clashes with booking #{c['id']}: {fmt(c['start_at'])} - {fmt(c['end_at'])}",
                       file=sys.stderr)
+            if args.command == "book":
+                print("Add --waitlist to join the waiting list for this time.", file=sys.stderr)
             return 1
         except ServiceError as exc:
             conn.rollback()

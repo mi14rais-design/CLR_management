@@ -1,22 +1,16 @@
 """Database connection for the dashboard. It's the same database the CLI
 uses, but the dashboard only ever reads from it."""
-import os
-
 import psycopg
 import streamlit as st
-from dotenv import load_dotenv
 from psycopg.rows import dict_row
 
-from src import DEFAULT_DATABASE_URL
+from src import config
 
 
 # Opens a new connection. Rows come back as dicts so we can write row["name"].
 def connect():
     # DATABASE_URL is kept in the .env file, same as for the rest of the app
-    load_dotenv(os.path.join(os.getcwd(), ".env"))
-    conn = psycopg.connect(
-        os.environ.get("DATABASE_URL", DEFAULT_DATABASE_URL), row_factory=dict_row, autocommit=True
-    )
+    conn = psycopg.connect(config.database_url(), row_factory=dict_row, autocommit=True)
     # Make the whole session read-only, so even a mistake in a query can't change data
     conn.execute("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY")
     return conn

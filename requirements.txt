@@ -1,4 +1,4 @@
-flask
+werkzeug
 psycopg[binary]>=3.2
 python-dotenv
 pandas

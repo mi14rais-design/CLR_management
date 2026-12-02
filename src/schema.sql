@@ -1,6 +1,6 @@
 -- =====================================================================
 -- Campus Learning Resources (CLR) booking system - database schema
--- PostgreSQL 13+. Run with:  flask --app src init-db
+-- PostgreSQL 13+. Run with:  python -m src.cli init-db --yes  (add --seed for the demo data)
 --
 -- Design notes
 --   * Roles, resource types and booking statuses are PostgreSQL ENUM
@@ -40,8 +40,12 @@ CREATE TYPE resource_type AS ENUM (
     'study_room', 'computer_lab', 'equipment', 'support_session', 'group_space'
 );
 
+-- 'pending'    : holds the slot, waiting for staff/admin approval
+--                (student equipment bookings start here)
+-- 'waitlisted' : a place in the queue for a slot that is already taken;
+--                it does NOT hold the slot. Queue order is created_at.
 CREATE TYPE booking_status AS ENUM (
-    'pending', 'confirmed', 'cancelled', 'completed', 'no_show'
+    'pending', 'confirmed', 'cancelled', 'completed', 'no_show', 'waitlisted'
 );
 
 -- ---------------------------------------------------------------------
@@ -123,13 +127,21 @@ CREATE TABLE bookings (
 
     CONSTRAINT bookings_end_after_start CHECK (end_at > start_at),
 
-    -- Clash rule: no two non-cancelled bookings for the same resource may
-    -- overlap in time. '[)' means start included, end excluded, so
-    -- back-to-back bookings (10:00-11:00 then 11:00-12:00) are allowed.
+    -- Clash rule: no two bookings that hold a slot (anything except
+    -- cancelled and waitlisted) for the same resource may overlap in time.
+    -- '[)' means start included, end excluded, so back-to-back bookings
+    -- (10:00-11:00 then 11:00-12:00) are allowed.
     CONSTRAINT bookings_no_clash EXCLUDE USING gist (
         resource_id WITH =,
         tsrange(start_at, end_at, '[)') WITH &&
-    ) WHERE (status <> 'cancelled')
+    ) WHERE (status NOT IN ('cancelled', 'waitlisted')),
+
+    -- A user can only be in the queue once for overlapping times on a resource.
+    CONSTRAINT bookings_one_waitlist_place EXCLUDE USING gist (
+        user_id WITH =,
+        resource_id WITH =,
+        tsrange(start_at, end_at, '[)') WITH &&
+    ) WHERE (status = 'waitlisted')
 );
 
 -- Indexes for common lookups and the analytics queries
@@ -137,6 +149,9 @@ CREATE INDEX bookings_user_idx           ON bookings (user_id);
 CREATE INDEX bookings_status_idx         ON bookings (status);
 CREATE INDEX bookings_resource_start_idx ON bookings (resource_id, start_at);
 CREATE INDEX users_course_idx            ON users (course_id);
+-- The waiting list for a resource, oldest first
+CREATE INDEX bookings_waitlist_idx       ON bookings (resource_id, created_at, id)
+    WHERE status = 'waitlisted';
 
 -- ---------------------------------------------------------------------
 -- Trigger: attendees must fit the resource's capacity

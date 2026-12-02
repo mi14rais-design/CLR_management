@@ -83,7 +83,7 @@ SECRET_KEY=any-long-random-text
 **Step 5: Build the tables and load the demo data.**
 
 ```bash
-flask --app src init-db --seed
+python -m src.cli init-db --seed --yes
 ```
 
 This creates all the tables and fills them with realistic sample data: 40 people, 14 resources and
@@ -126,8 +126,10 @@ There are 36 students in total (`u2600001` to `u2600036`), spread across six cou
 |---|:-:|:-:|:-:|
 | See resources, free slots and availability | ✓ | ✓ | ✓ |
 | See bookings | own only | everyone's | everyone's |
-| Make a booking | for themselves | for themselves | for anyone |
+| Make a booking or join a waiting list | for themselves | for themselves | for anyone |
+| See waiting lists | own entries | everyone's | everyone's |
 | Change or cancel a booking | own only | own only | any |
+| Approve or reject a pending booking | | ✓ | ✓ |
 | See the list of users | | | ✓ |
 | Set any booking status (e.g. mark a no-show) | | | ✓ |
 | Permanently delete a booking | | | ✓ |
@@ -143,6 +145,16 @@ delete one for good.
 - You can't book a time that has already passed.
 - Two bookings can't overlap on the same resource.
 - The number of attendees must fit the resource's capacity.
+- **Equipment needs approval for students.** A student's equipment booking starts as `pending`
+  and holds the slot until a staff member or admin approves it (it becomes `confirmed`) or rejects
+  it (it becomes `cancelled`). If a student changes an approved equipment booking, it goes back to
+  `pending`. Staff and admin equipment bookings are confirmed straight away.
+- **Waiting list.** If the slot you want is taken, you can join its waiting list (status
+  `waitlisted`). A waiting-list entry doesn't hold the slot. When the slot frees up (the booking is
+  cancelled, rejected, deleted or moved to another time), the person who has waited longest is moved
+  off the list automatically and their entry becomes a booking (`pending` if it needs approval,
+  otherwise `confirmed`). Anyone whose time still doesn't fit keeps their place in the queue. Entries
+  for times that have already started are not moved off the list.
 
 ---
 
@@ -196,6 +208,30 @@ python -m src.cli update 812 --end "2026-12-02 11:30"   # change end time (or --
 python -m src.cli cancel 812
 ```
 
+### Waiting lists
+
+```bash
+# If the slot is taken, join its waiting list instead of getting an error
+python -m src.cli book --resource 1 --start 2026-12-13 15:00 --end 2026-12-13 16:00 --waitlist
+
+python -m src.cli waitlist                          # your waiting-list entries and your place in each queue
+python -m src.cli waitlist --resource 1 --date 2026-12-13
+python -m src.cli bookings --status waitlisted
+python -m src.cli cancel 1091                       # leave a waiting list
+```
+
+`book --waitlist` makes a normal booking if the slot is free. In `bookings`, a waiting-list entry shows
+as e.g. `waitlisted #2`, meaning one person is ahead of you. When someone's cancellation frees the slot,
+the command that freed it prints who was moved off the waiting list.
+
+### Approving bookings (staff and admin)
+
+```bash
+python -m src.cli bookings --status pending         # requests waiting for approval
+python -m src.cli approve 954                       # confirm it
+python -m src.cli reject 954                        # turn it down (cancelled; the slot goes to the waiting list)
+```
+
 Dates can be written as `2026-12-02`, `02/12/2026`, `02-12-2026` or `02.12.2026`, and times as
 `10:00`, `10.00` or `1000`.
 
@@ -210,7 +246,9 @@ python -m src.cli status 812 no_show          # set any status
 python -m src.cli delete 812 --yes            # delete for good (can't be undone)
 ```
 
-Booking statuses: `pending`, `confirmed`, `cancelled`, `completed`, `no_show`.
+Booking statuses: `pending` (holds the slot, waiting for approval), `confirmed`, `cancelled`,
+`completed`, `no_show`, `waitlisted` (in the queue for a taken slot; doesn't hold it). `status` can't set
+`waitlisted`: entries join a waiting list only through `book --waitlist`.
 
 ---
 
@@ -252,7 +290,8 @@ stop the dashboard, press **Ctrl + C** in the terminal.
 | Utilisation of opening hours | How much of each resource's open time was actually booked (busiest 6 and quietest 2) |
 | Bookings per student by course | Whether some courses use the CLR much less than others; orange bars are under half the average |
 
-Cancelled bookings are left out of the figures unless a label says otherwise.
+Cancelled bookings are left out of the figures unless a label says otherwise. Waiting-list entries are
+requests, not bookings, so they are never counted (or included in the CSV).
 
 ### Resources page
 
@@ -275,10 +314,16 @@ today (or a chosen day):
 ```bash
 python scripts/generate_seed.py                       # based on today
 python scripts/generate_seed.py --today 2026-12-01    # based on a chosen day
-flask --app src seed-db                               # load it (replaces all data)
+python -m src.cli seed-db --yes                       # load it (replaces all data)
 ```
 
-To wipe everything and rebuild the tables from scratch: `flask --app src init-db --seed`.
+To wipe everything and rebuild the tables from scratch: `python -m src.cli init-db --seed --yes`.
+Both commands delete data, so without `--yes` they only tell you what they would do. They don't need
+a login (on a brand-new database there are no accounts to log in with yet).
+
+> **After pulling the waiting-list change** run `python -m src.cli init-db --seed --yes` once. It adds the
+> `waitlisted` status and the waiting-list rules to the tables. `seed-db` alone isn't enough, and the
+> tests fail until you do this.
 
 ---
 
@@ -289,8 +334,9 @@ python -m pytest
 ```
 
 The tests use your real `clr` database but **undo every change** when they finish, so your data is
-left exactly as it was. The dashboard tests expect the demo data generated for 1 December 2026
-(`python scripts/generate_seed.py --today 2026-12-01`, then `flask --app src seed-db`).
+left exactly as it was. (`tests/test_booking_race.py` has to save a few `TEST-RACE` rows so that
+separate connections can see them, and deletes them again when each test ends.) The dashboard tests expect the demo data generated for 1 December 2026
+(`python scripts/generate_seed.py --today 2026-12-01`, then `python -m src.cli seed-db --yes`).
 
 ---
 
@@ -302,7 +348,8 @@ CLR_management/
 │   ├── cli.py                 the command-line tool
 │   ├── schema.sql             the database tables and rules
 │   ├── seed.sql               the demo data (made by scripts/generate_seed.py)
-│   ├── db.py                  database connection + the init-db / seed-db commands
+│   ├── db.py                  building the tables and loading the demo data (init-db / seed-db)
+│   ├── config.py              DATABASE_URL and other settings from .env
 │   ├── constants.py           opening hours, max booking length, roles, statuses
 │   ├── services/              the actual logic, shared by the CLI and dashboard
 │   │   ├── auth_service.py        logins and the "who can do what" rules
@@ -334,7 +381,7 @@ can have different pages.
 |---|---|
 | `command not found: python` or packages missing | Switch on the venv: `source .venv/bin/activate` |
 | `Cannot connect to PostgreSQL` / "Cannot reach the database" | Is PostgreSQL running? (`brew services start postgresql@16`). Is `DATABASE_URL` in `.env` right? |
-| `Tables not found` | Run `flask --app src init-db --seed` |
+| `Tables not found` | Run `python -m src.cli init-db --seed --yes` |
 | CLI says "You are not logged in" | Run `python -m src.cli login <your ID>` (logins expire after 8 hours) |
 | CLI says "Your session is invalid" | The `SECRET_KEY` in `.env` changed; just log in again |
 | Dashboard keeps showing the login page | Refreshing logs you out; log in again and use the sidebar links |
