@@ -50,7 +50,10 @@ st.title("Portal home")
 st.caption(f"Signed in as {card['full_name']} ({card['university_id']})")
 
 course_text = card["course_code"] or "Not course-linked"
-status_text = "Enrolled / Active" if card["enrolled"] else "Inactive account"
+if role == "student":
+    status_text = "Enrolled" if card["enrolled"] else "Withdrawn / Inactive"
+else:
+    status_text = "Active account" if card["enrolled"] else "Inactive account"
 
 st.html(
     '<div class="clr-cards">'

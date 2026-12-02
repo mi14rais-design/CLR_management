@@ -1,4 +1,13 @@
 """Shared constants, colours, and user-facing messages for the CLR Portal."""
+from src.constants import (
+    BOOKING_STATUSES,
+    CLOSING_HOUR,
+    MAX_BOOKING_HOURS,
+    MAX_REASON_LENGTH,
+    OPEN_STATUSES,
+    OPENING_HOUR,
+    RESOURCE_TYPES,
+)
 
 # Colours aligned with .streamlit/config.toml and src/dashboard/constants.py
 BLUE = "#257de0"
@@ -8,11 +17,38 @@ ACCENT = "#ff4b4b"
 TEXT = "#31333f"
 BORDER = "#e6e9ef"
 
+LATE_CANCEL_HOURS = 24  # matches src/dashboard/constants.py
+
 ROLE_LABELS = {
     "student": "Student",
     "staff": "Staff",
     "admin": "Admin",
 }
+
+TYPE_LABELS = {
+    "study_room": "Study room",
+    "computer_lab": "Computer lab",
+    "equipment": "Equipment",
+    "support_session": "Support session",
+    "group_space": "Group space",
+}
+
+STATUS_LABELS = {
+    "pending": "Pending",
+    "confirmed": "Confirmed",
+    "cancelled": "Cancelled",
+    "completed": "Completed",
+    "no_show": "No-show",
+}
+
+# Re-exported from src.constants so UI validation stays aligned with backend rules
+BOOKING_STATUSES = BOOKING_STATUSES
+OPEN_STATUSES = OPEN_STATUSES
+RESOURCE_TYPES = RESOURCE_TYPES
+OPENING_HOUR = OPENING_HOUR
+CLOSING_HOUR = CLOSING_HOUR
+MAX_BOOKING_HOURS = MAX_BOOKING_HOURS
+MAX_REASON_LENGTH = MAX_REASON_LENGTH
 
 # User-facing messages (checked by tests)
 BAD_LOGIN = "Invalid university ID/email or password."
@@ -21,3 +57,7 @@ DB_UNAVAILABLE = (
     "Cannot reach the database. Check that PostgreSQL is running and DATABASE_URL in .env is correct."
 )
 UNKNOWN_ROLE = "Your account role does not have access to this portal."
+EDIT_RULE_NOTE = (
+    "Resource and reason cannot be changed after a booking is created "
+    "(cancel and make a new booking to change them)."
+)

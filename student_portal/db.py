@@ -33,6 +33,16 @@ def get_connection():
     return conn
 
 
+def commit(conn):
+    """Commit the current transaction on `conn`."""
+    conn.commit()
+
+
+def rollback(conn):
+    """Roll back the current transaction on `conn`."""
+    conn.rollback()
+
+
 def reset_connection():
     """Close and discard a broken session connection so the next call starts fresh."""
     conn = st.session_state.pop("db", None)
