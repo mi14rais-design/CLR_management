@@ -82,6 +82,22 @@ def test_every_waiting_list_entry_is_queued_behind_a_live_booking(seeded):
     ) == 0
 
 
+def test_demo_statuses_follow_the_approval_rule(seeded):
+    """Pending = waiting for an admin, which only students' equipment bookings do;
+    and no student equipment booking is confirmed without an admin approving it."""
+    rows = seeded.execute(
+        "SELECT r.resource_type = 'equipment' AND u.role = 'student' AS needs_approval, "
+        "       b.status::text AS status, COUNT(*) AS n "
+        "FROM bookings b JOIN resources r ON r.id = b.resource_id JOIN users u ON u.id = b.user_id "
+        "WHERE b.status IN ('pending', 'confirmed') GROUP BY 1, 2"
+    ).fetchall()
+    counts = {(r["needs_approval"], r["status"]): r["n"] for r in rows}
+    assert counts.get((True, "pending"), 0) > 0          # something for the Approvals page
+    assert counts.get((True, "confirmed"), 0) == 0
+    assert counts.get((False, "pending"), 0) == 0
+    assert counts.get((False, "confirmed"), 0) > 0
+
+
 def test_a_cancelled_booking_overlaps_a_live_one(seeded):
     """Demo case: cancelled bookings never block a slot."""
     assert scalar(

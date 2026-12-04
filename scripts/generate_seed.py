@@ -20,6 +20,8 @@ What the data is designed to show (assessment scenario):
   * busiest days (Tue-Thu) and times (11:00-15:00)
   * cancellations and no-shows
   * waiting lists ('waitlisted') for upcoming peak slots in the main study rooms
+  * the approval rule: upcoming students' equipment bookings are 'pending'
+    (waiting for an admin); every other upcoming booking is 'confirmed'
   * trends over Term 1: quiet start, reading-week dip (week 6),
     pressure period in weeks 8-10 before assessment deadlines
   * fairness across courses: booking rates differ by course
@@ -27,11 +29,16 @@ What the data is designed to show (assessment scenario):
 """
 import argparse
 import random
+import sys
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))  # so the approval rule comes from the app itself
+from src.services.booking_service import needs_approval  # noqa: E402
+
 RNG = random.Random(2026)
-OUTPUT = Path(__file__).resolve().parent.parent / "src" / "seed.sql"
+OUTPUT = ROOT / "src" / "seed.sql"
 
 # Every demo account uses the password Demo@2026 (werkzeug scrypt hash).
 PASSWORD_HASH = (
@@ -259,10 +266,28 @@ def build_bookings(users, term_start, now):
     bookings.append((student_ids[0], 1, "cancelled", live[3], live[4], "Exam revision", 2,
                      live[7] - timedelta(days=1), live[7] - timedelta(hours=2)))
 
+    bookings = apply_approval_rule(bookings, users)
     bookings.sort(key=lambda b: (b[3], b[1]))
     # Appended after sorting so they get the last ids and every other id stays the same
     bookings += build_waitlist(bookings, student_ids, withdrawn_id, now)
     return bookings
+
+
+def apply_approval_rule(bookings, users):
+    """Give upcoming bookings the status the app would: 'pending' if the booking
+    needs admin approval (a student booking equipment), otherwise 'confirmed'.
+    No admin has approved anything yet in the demo, so none of those are
+    confirmed. Only the status changes (no RNG here), so every other value,
+    and every booking id, stays the same."""
+    fixed = []
+    for b in bookings:
+        user, rid, status = b[0], b[1], b[2]
+        if status in ("pending", "confirmed"):
+            role, rtype = users[user - 1][3], RESOURCES[rid - 1][1]
+            status = "pending" if needs_approval(rtype, role) else "confirmed"
+            b = (user, rid, status) + b[3:]
+        fixed.append(b)
+    return fixed
 
 
 def build_waitlist(bookings, student_ids, withdrawn_id, now):
