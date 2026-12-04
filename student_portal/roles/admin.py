@@ -13,6 +13,7 @@ PAGE_SPECS = (
     (str(_VIEWS / "availability.py"), "Find availability", False),
     (str(_VIEWS / "my_activity.py"), "My activity", False),
     (str(_VIEWS / "students.py"), "Students", False),
+    (str(_VIEWS / "approvals.py"), "Approvals", False),
 )
 
 PAGES = (

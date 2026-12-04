@@ -63,9 +63,26 @@ DB_UNAVAILABLE = (
 )
 UNKNOWN_ROLE = "Your account role does not have access to this portal."
 PENDING_APPROVAL_NOTE = (
-    "Equipment bookings by students need approval: it shows as Pending until staff or an admin "
+    "Equipment bookings by students need approval: it shows as Pending until an admin "
     "confirms it, and the slot is held for you meanwhile."
 )
+
+
+def status_text(booking):
+    """Badge text: 'Waitlisted · #2 in queue' for waiting-list entries, else the status label."""
+    label = STATUS_LABELS.get(booking["status"], booking["status"])
+    if booking["status"] == "waitlisted" and booking.get("waitlist_position"):
+        return f"{label} · #{booking['waitlist_position']} in queue"
+    return label
+
+
+def status_note(booking):
+    """One line explaining a pending or waitlisted booking (empty for other statuses)."""
+    if booking["status"] == "pending":
+        return "Waiting for admin approval. The slot is held meanwhile."
+    if booking["status"] == "waitlisted":
+        return "On the waiting list: it becomes a booking automatically if the slot frees up."
+    return ""
 EDIT_RULE_NOTE = (
     "Resource and reason cannot be changed after a booking is created "
     "(cancel and make a new booking to change them)."

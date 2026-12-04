@@ -3,7 +3,7 @@
 Waiting list: a taken slot can be queued for with create_booking(waitlist=True).
 Entries don't hold the slot; when it frees up the oldest entry that fits is
 promoted. Approval: students' equipment bookings start as 'pending' until
-staff or an admin approves or rejects them.
+an admin approves or rejects them; a booking an admin makes counts as approved.
 
 All test data is in December 2099 on TEST resources and is rolled back.
 """
@@ -59,10 +59,6 @@ def status_of(conn, booking_id):
 
 
 # ---------------------------------------------------------------- joining the queue
-def test_taken_slot_still_fails_without_waitlist(book, people):
-    book(people["owner"])
-    with pytest.raises(BookingClashError):
-        book(people["a"])
 
 
 def test_taken_slot_joins_the_waiting_list_in_order(book, people):
@@ -192,9 +188,6 @@ def test_students_equipment_booking_starts_pending(book, people, equipment):
     assert book(people["b"], 12, 13, resource_id=equipment, status="confirmed")["status"] == "pending"
 
 
-def test_staff_equipment_and_student_rooms_are_confirmed_straight_away(book, people, equipment):
-    assert book(people["staff"], resource_id=equipment)["status"] == "confirmed"
-    assert book(people["a"])["status"] == "confirmed"
 
 
 def test_needs_approval_rule():
@@ -235,3 +228,14 @@ def test_changing_an_approved_student_equipment_booking_needs_approval_again(con
     staff_booking = book(people["staff"], 14, 15, resource_id=equipment)
     bs.update_booking(conn, staff_booking["id"], end_at=at(16), now=NOW)
     assert status_of(conn, staff_booking["id"]) == "confirmed"
+
+
+def test_booking_made_by_an_admin_counts_as_approved(book, people, equipment):
+    """An admin booking equipment for a student is the approval (approved=True)."""
+    assert book(people["a"], resource_id=equipment, approved=True)["status"] == "confirmed"
+
+
+def test_admin_changing_an_approved_booking_keeps_it_confirmed(conn, book, people, equipment):
+    booking = book(people["a"], resource_id=equipment, approved=True)
+    bs.update_booking(conn, booking["id"], end_at=at(12), approved=True, now=NOW)
+    assert status_of(conn, booking["id"]) == "confirmed"

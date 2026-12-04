@@ -29,7 +29,7 @@ OPEN_STATUSES = ("pending", "confirmed")
 # Statuses a booking can be cancelled from (leaving the waiting list is a cancel).
 CANCELLABLE_STATUSES = ("pending", "confirmed", WAITLISTED)
 
-# Bookings that need staff/admin approval start as 'pending': these resource
+# Bookings that need admin approval start as 'pending': these resource
 # types, when booked for a user with one of these roles.
 APPROVAL_RESOURCE_TYPES = ("equipment",)
 APPROVAL_ROLES = ("student",)

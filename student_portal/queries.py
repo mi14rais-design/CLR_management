@@ -69,7 +69,14 @@ def student_bookings(
                r.capacity AS resource_capacity,
                r.is_active AS resource_is_active,
                d.code AS department_code,
-               d.name AS department_name
+               d.name AS department_name,
+               -- place in the queue (1 = next in line) for waiting-list entries
+               CASE WHEN b.status = 'waitlisted' THEN (
+                   SELECT COUNT(*) + 1 FROM bookings w
+                   WHERE w.status = 'waitlisted' AND w.resource_id = b.resource_id
+                     AND w.start_at < b.end_at AND b.start_at < w.end_at
+                     AND (w.created_at, w.id) < (b.created_at, b.id)
+               ) END AS waitlist_position
         FROM bookings b
         JOIN resources r ON r.id = b.resource_id
         JOIN departments d ON d.id = r.department_id

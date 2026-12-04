@@ -138,16 +138,16 @@ def test_admin_can_delete_bookings():
 
 
 # ---------------------------------------------------------------- approvals
-@pytest.mark.parametrize("user", [STAFF, ADMIN])
-def test_staff_and_admin_can_approve_bookings(user):
-    assert auth.can_approve_bookings(user)
-    auth.check_approve_booking(user)
+def test_only_admins_can_approve_bookings():
+    assert auth.can_approve_bookings(ADMIN)
+    auth.check_approve_booking(ADMIN)
 
 
-def test_students_cannot_approve_bookings():
-    assert not auth.can_approve_bookings(STUDENT)
-    with pytest.raises(PermissionDeniedError, match="Only staff and admins can approve"):
-        auth.check_approve_booking(STUDENT)
+@pytest.mark.parametrize("user", [STUDENT, STAFF])
+def test_students_and_staff_cannot_approve_bookings(user):
+    assert not auth.can_approve_bookings(user)
+    with pytest.raises(PermissionDeniedError, match="Only admins can approve"):
+        auth.check_approve_booking(user)
 
 
 # ---------------------------------------------------------------- admin only

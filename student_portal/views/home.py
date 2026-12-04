@@ -13,7 +13,9 @@ ROLE_PERMISSIONS = {
         "Own bookings only",
         [
             "View, reschedule, or cancel only your own bookings (other students' records are private).",
-            "Search available study rooms, computer labs, equipment, support sessions, and group spaces.",
+            "Search available study rooms, computer labs, equipment, support sessions, and group spaces, "
+            "or join the waiting list when a slot is taken.",
+            "Equipment bookings need an admin's approval and show as Pending until then.",
             "Review your personal booking activity, hours booked, and cancellation history.",
         ],
     ),
@@ -30,6 +32,7 @@ ROLE_PERMISSIONS = {
         [
             "Manage your own bookings and check resource availability across all departments.",
             "Admin tools: view user lists and manage bookings across student and staff accounts.",
+            "Approve or reject pending bookings (such as students' equipment requests) on the Approvals page.",
             "Full access to both the CLR Portal and CLR Analytics dashboard.",
         ],
     ),

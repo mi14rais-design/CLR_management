@@ -180,7 +180,7 @@ def with_status_labels(rows):
 def report_promoted(promoted):
     """Tell the user which waiting-list entries got the freed slot."""
     for b in promoted:
-        what = "confirmed" if b["status"] == "confirmed" else "pending (needs staff/admin approval)"
+        what = "confirmed" if b["status"] == "confirmed" else "pending (needs admin approval)"
         print(f"Waiting list: booking #{b['id']} for {b['user_name']} "
               f"({fmt(b['start_at'])} - {b['end_at']:%H:%M}) is now {what}.")
 
@@ -307,7 +307,7 @@ def cmd_book(conn, args, user):
     row = bookings.create_booking(
         conn, user_id=auth.booking_owner(user, args.user), resource_id=args.resource,
         start_at=args.start, end_at=args.end, reason=args.reason, attendees=args.attendees,
-        waitlist=args.waitlist,
+        waitlist=args.waitlist, approved=auth.can_approve_bookings(user),
     )
     conn.commit()
     if row["status"] == WAITLISTED:
@@ -315,7 +315,7 @@ def cmd_book(conn, args, user):
         print(f"Booking #{row['id']} is number {row['waitlist_position']} in the queue. It becomes a "
               f"booking automatically if the slot frees up.\n")
     elif row["status"] == "pending":
-        print(f"Booking #{row['id']} created. It needs approval from staff or an admin "
+        print(f"Booking #{row['id']} created. It needs approval from an admin "
               f"before it is confirmed.\n")
     else:
         print(f"Booking #{row['id']} created.\n")
@@ -328,6 +328,7 @@ def cmd_update(conn, args, user):
     auth.check_change_booking(user, before)
     result = bookings.update_booking(
         conn, args.id, start_at=args.start, end_at=args.end, attendees=args.attendees,
+        approved=auth.can_approve_bookings(user),
     )
     conn.commit()
     after = bookings.get_booking(conn, args.id)
@@ -337,7 +338,7 @@ def cmd_update(conn, args, user):
         if before[key] != after[key]:
             print(f"  {key}: {fmt(before[key])} -> {fmt(after[key])}")
     if before["status"] != after["status"] == "pending":
-        print("  (changed equipment bookings need approval again)")
+        print("  (changed equipment bookings need admin approval again)")
     print()
     print_record(after)
     report_promoted(result["promoted"])
@@ -501,11 +502,11 @@ def build_parser():
     s.add_argument("--date", type=parse_date, metavar="YYYY-MM-DD")
     s.set_defaults(func=cmd_waitlist)
 
-    s = sub.add_parser("approve", help="staff/admin: confirm a pending booking (saves to the database)")
+    s = sub.add_parser("approve", help="admin: confirm a pending booking (saves to the database)")
     s.add_argument("id", type=int)
     s.set_defaults(func=cmd_approve)
 
-    s = sub.add_parser("reject", help="staff/admin: turn down a pending booking (saves to the database)")
+    s = sub.add_parser("reject", help="admin: turn down a pending booking (saves to the database)")
     s.add_argument("id", type=int)
     s.set_defaults(func=cmd_reject)
 

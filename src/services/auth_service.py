@@ -10,13 +10,14 @@ Who can do what:
     Create a booking / join a waiting list  for self    for self    for anyone
     View waiting lists                      own only    all         all
     Update / cancel a booking               own only    own only    any
-    Approve / reject a pending booking      no          yes         yes
+    Approve / reject a pending booking      no          no          yes
     Permanently delete a booking            no          no          yes
     Set any status                          no          no          yes
 
 Students and staff remove a booking by cancelling it (the history is kept);
 only admins can delete one permanently. Students' equipment bookings start as
-pending and need a staff member or admin to approve them.
+pending and need an admin to approve them (staff and admin equipment bookings
+don't); a booking an admin makes or changes for a student counts as approved.
 
 The functions below raise PermissionDeniedError when a rule is broken. Call
 them before the matching booking_service function; they never commit.
@@ -79,13 +80,13 @@ def require_admin(user, action="do this"):
 
 
 def can_approve_bookings(user):
-    return user["role"] in ("staff", "admin")
+    """Only admins approve or reject pending bookings."""
+    return is_admin(user)
 
 
 def check_approve_booking(user):
-    """Approving or rejecting a pending booking: staff and admins."""
     if not can_approve_bookings(user):
-        raise PermissionDeniedError("Only staff and admins can approve or reject bookings.")
+        raise PermissionDeniedError("Only admins can approve or reject bookings.")
 
 
 def require_can_view_users(user):

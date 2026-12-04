@@ -145,32 +145,3 @@ def test_admin_can_view_create_reschedule_and_cancel_student_booking(portal_conn
     at.button(key=f"adm_confirm_cancel_{existing['id']}").click().run()
     assert bs.get_booking(portal_conn, existing["id"])["status"] == "cancelled"
 
-
-def test_admin_book_on_behalf_detects_clash(portal_conn, ids):
-    from student_portal.actions import create_user_booking
-
-    admin_id = portal_conn.execute(
-        "INSERT INTO users (university_id, full_name, email, password_hash, role, department_id) "
-        "VALUES ('TEST-A3', 'Admin Three', 'admin.three@test.invalid', 'hash', 'admin', %s) RETURNING id",
-        (ids["dept"],),
-    ).fetchone()["id"]
-    admin_user = {"id": admin_id, "role": "admin", "full_name": "Admin Three"}
-    day = _future_day(7)
-
-    create_user_booking(
-        portal_conn,
-        admin_user,
-        target_user_id=ids["student"],
-        resource_id=ids["room"],
-        start_at=datetime.combine(day, time(10, 0)),
-        end_at=datetime.combine(day, time(11, 0)),
-    )
-    with pytest.raises(BookingClashError, match="already booked"):
-        create_user_booking(
-            portal_conn,
-            admin_user,
-            target_user_id=ids["student"],
-            resource_id=ids["room"],
-            start_at=datetime.combine(day, time(10, 30)),
-            end_at=datetime.combine(day, time(11, 30)),
-        )

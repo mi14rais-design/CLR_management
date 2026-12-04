@@ -28,9 +28,6 @@ def test_default_range_is_first_to_last_booking_day(conn):
     assert a.default_range(conn) == (FROM, TO)
 
 
-def test_check_range_rejects_reversed_range():
-    with pytest.raises(ValueError, match="'from' date must be on or before"):
-        a.check_range(TO, FROM)
 
 
 @pytest.mark.parametrize("func", [
@@ -38,7 +35,7 @@ def test_check_range_rejects_reversed_range():
     a.course_fairness, a.bookings_export,
 ])
 def test_every_ranged_query_rejects_reversed_range(conn, func):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="'from' date must be on or before"):
         func(conn, TO, FROM)
 
 

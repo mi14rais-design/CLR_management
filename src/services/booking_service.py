@@ -13,7 +13,9 @@ that now fit into a real booking. Queue order is first come, first served
 (created_at); an entry that still doesn't fit is skipped, not blocked on.
 
 Approval: bookings that need_approval() (students booking equipment) start as
-'pending' and hold the slot until staff or an admin approves or rejects them.
+'pending' and hold the slot until an admin approves or rejects them. Callers
+pass approved=True when an admin makes or changes the booking, since an admin
+is the approver.
 
 Functions never commit: the caller commits or rolls back.
 """
@@ -241,12 +243,13 @@ def create_booking(
     attendees=1,
     status="confirmed",
     waitlist=False,
+    approved=False,
     now=None,
 ):
     """Create a booking and return it. `now` defaults to the current time.
 
     If the booking needs approval (see needs_approval) its status is 'pending'
-    whatever `status` says. If the slot is taken and `waitlist` is True, the
+    whatever `status` says, unless `approved` is True (an admin is making it). If the slot is taken and `waitlist` is True, the
     booking joins the waiting list (status 'waitlisted') instead of failing;
     the returned row's waitlist_position says where it is in the queue.
     """
@@ -259,7 +262,7 @@ def create_booking(
         raise ValidationError(f"{resource['name']} is no longer available for booking.")
     user = _check_user(conn, user_id)
     _check_attendees(resource, attendees)
-    if needs_approval(resource["resource_type"], user["role"]):
+    if needs_approval(resource["resource_type"], user["role"]) and not approved:
         status = "pending"
 
     def insert(new_status):
@@ -346,7 +349,8 @@ def list_bookings(
 # ---------------------------------------------------------------------------
 # Update
 # ---------------------------------------------------------------------------
-def update_booking(conn, booking_id, *, start_at=None, end_at=None, attendees=None, now=None):
+def update_booking(conn, booking_id, *, start_at=None, end_at=None, attendees=None,
+                   approved=False, now=None):
     """Change a pending/confirmed booking's start, end or number of attendees.
 
     Only these three can change; the resource, user and reason are fixed once
@@ -354,7 +358,8 @@ def update_booking(conn, booking_id, *, start_at=None, end_at=None, attendees=No
     Attendees must stay between 1 and the resource's capacity.
 
     A confirmed booking that needs approval goes back to 'pending' when it is
-    changed, so an approved request can't be stretched afterwards. If the
+    changed, so an approved request can't be stretched afterwards, unless
+    `approved` is True (an admin is making the change). If the
     booking moves, the time it gave up is offered to the waiting list; the
     returned row's "promoted" lists any waiting entries that got a booking.
     """
@@ -383,7 +388,8 @@ def update_booking(conn, booking_id, *, start_at=None, end_at=None, attendees=No
         _raise_clash(conflicts)
 
     new_status = current["status"]
-    if new_status == "confirmed" and needs_approval(current["resource_type"], current["user_role"]):
+    if (new_status == "confirmed" and not approved
+            and needs_approval(current["resource_type"], current["user_role"])):
         new_status = "pending"
 
     row = _write(
@@ -543,7 +549,7 @@ def list_waitlist(conn, resource_id=None, user_id=None, day=None):
 # Approvals
 # ---------------------------------------------------------------------------
 def approve_booking(conn, booking_id):
-    """Confirm a pending booking (staff or admin)."""
+    """Confirm a pending booking (admins only; see auth_service.check_approve_booking)."""
     current = get_booking(conn, booking_id)
     if current["status"] != "pending":
         raise ValidationError(f"Only pending bookings can be approved (this one is {current['status']}).")

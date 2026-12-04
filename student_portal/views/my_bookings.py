@@ -19,6 +19,8 @@ from student_portal.constants import (
     WAITLISTED,
     RESOURCE_TYPES,
     STATUS_LABELS,
+    status_note,
+    status_text,
     TYPE_LABELS,
 )
 from student_portal.roles import get_role_pages
@@ -117,7 +119,9 @@ cancelling_id = st.session_state.get("mb_cancelling_id")
 for b in rows:
     bid = b["id"]
     status = b["status"]
-    status_label = STATUS_LABELS.get(status, status)
+    status_label = status_text(b)
+    note = status_note(b)
+    note_html = f'<br><em>{escape(note)}</em>' if note else ''
     type_label = TYPE_LABELS.get(b["resource_type"], b["resource_type"])
     date_str = f"{b['start_at']:%a %d %b %Y}"
     time_str = f"{b['start_at']:%H:%M}–{b['end_at']:%H:%M}"
@@ -132,7 +136,7 @@ for b in rows:
             f'{escape(type_label)} · {escape(location_str)} · {escape(b["department_code"])}<br>'
             f'<strong>{escape(date_str)}</strong> · {escape(time_str)} · '
             f'{b["attendees"]} / {b["resource_capacity"]} attendees<br>'
-            f'Reason: {escape(reason_str)}'
+            f'Reason: {escape(reason_str)}{note_html}'
             f"</div></div>"
             f'<div><span class="clr-badge clr-status-{escape(status)}">{escape(status_label)}</span></div>'
             "</div>"

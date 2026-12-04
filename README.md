@@ -130,7 +130,7 @@ There are 36 students in total (`u2600001` to `u2600036`), spread across six cou
 | Make a booking or join a waiting list | for themselves | for themselves | for anyone |
 | See waiting lists | own entries | everyone's | everyone's |
 | Change or cancel a booking | own only | own only | any |
-| Approve or reject a pending booking | | ✓ | ✓ |
+| Approve or reject a pending booking | | | ✓ |
 | See the list of users | | | ✓ |
 | Set any booking status (e.g. mark a no-show) | | | ✓ |
 | Permanently delete a booking | | | ✓ |
@@ -147,9 +147,10 @@ delete one for good.
 - Two bookings can't overlap on the same resource.
 - The number of attendees must fit the resource's capacity.
 - **Equipment needs approval for students.** A student's equipment booking starts as `pending`
-  and holds the slot until a staff member or admin approves it (it becomes `confirmed`) or rejects
-  it (it becomes `cancelled`). If a student changes an approved equipment booking, it goes back to
-  `pending`. Staff and admin equipment bookings are confirmed straight away.
+  and holds the slot until an **admin** approves it (it becomes `confirmed`) or rejects it (it
+  becomes `cancelled`). If a student changes an approved equipment booking, it goes back to
+  `pending`. Staff and admin equipment bookings are confirmed straight away, and so is a booking an
+  admin makes or changes for a student (the admin is the approver).
 - **Waiting list.** If the slot you want is taken, you can join its waiting list (status
   `waitlisted`). A waiting-list entry doesn't hold the slot. When the slot frees up (the booking is
   cancelled, rejected, deleted or moved to another time), the person who has waited longest is moved
@@ -225,7 +226,7 @@ python -m src.cli cancel 1091                       # leave a waiting list
 as e.g. `waitlisted #2`, meaning one person is ahead of you. When someone's cancellation frees the slot,
 the command that freed it prints who was moved off the waiting list.
 
-### Approving bookings (staff and admin)
+### Approving bookings (admin only)
 
 ```bash
 python -m src.cli bookings --status pending         # requests waiting for approval
