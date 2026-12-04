@@ -14,7 +14,9 @@ from student_portal.constants import (
     BOOKING_STATUSES,
     DB_UNAVAILABLE,
     EDIT_RULE_NOTE,
+    CANCELLABLE_STATUSES,
     OPEN_STATUSES,
+    WAITLISTED,
     RESOURCE_TYPES,
     STATUS_LABELS,
     TYPE_LABELS,
@@ -136,13 +138,14 @@ for b in rows:
             "</div>"
         )
 
-        if status in OPEN_STATUSES:
+        if status in CANCELLABLE_STATUSES:
             with st.container(horizontal=True):
-                if st.button("Edit / Reschedule", key=f"edit_btn_{bid}"):
+                if status in OPEN_STATUSES and st.button("Edit / Reschedule", key=f"edit_btn_{bid}"):
                     st.session_state["mb_editing_id"] = bid
                     st.session_state.pop("mb_cancelling_id", None)
                     st.rerun()
-                if st.button("Cancel booking", key=f"cancel_btn_{bid}"):
+                cancel_text = "Leave waiting list" if status == WAITLISTED else "Cancel booking"
+                if st.button(cancel_text, key=f"cancel_btn_{bid}"):
                     st.session_state["mb_cancelling_id"] = bid
                     st.session_state.pop("mb_editing_id", None)
                     st.rerun()
@@ -198,8 +201,8 @@ for b in rows:
                         st.error(DB_UNAVAILABLE)
 
         # ---- Cancel confirmation ----
-        if cancelling_id == bid and status in OPEN_STATUSES:
-            if actions.is_late_cancellation(b["start_at"]):
+        if cancelling_id == bid and status in CANCELLABLE_STATUSES:
+            if status != WAITLISTED and actions.is_late_cancellation(b["start_at"]):
                 st.warning(
                     "Warning: this booking starts within 24 hours, so cancelling it will be recorded as a late cancellation."
                 )

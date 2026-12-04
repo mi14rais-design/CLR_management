@@ -162,6 +162,7 @@ def student_activity_summary(conn, user_id):
                )::float AS hours_booked
         FROM bookings b
         WHERE b.user_id = %(user_id)s::int
+          AND b.status <> 'waitlisted'  -- waiting-list entries are not bookings
         """,
         {"user_id": user_id, "late": LATE_CANCEL_HOURS},
     ).fetchone()
@@ -180,7 +181,7 @@ def student_activity_by_resource(conn, user_id):
         FROM bookings b
         JOIN resources r ON r.id = b.resource_id
         WHERE b.user_id = %(user_id)s::int
-          AND b.status <> 'cancelled'
+          AND b.status NOT IN ('cancelled', 'waitlisted')
         GROUP BY r.id, r.name, r.resource_type
         ORDER BY bookings DESC, hours DESC, r.name
         """,
@@ -197,6 +198,7 @@ def student_activity_weekly(conn, user_id):
                COUNT(*) FILTER (WHERE b.status = 'cancelled') AS cancelled
         FROM bookings b
         WHERE b.user_id = %(user_id)s::int
+          AND b.status <> 'waitlisted'
         GROUP BY 1
         ORDER BY 1
         """,

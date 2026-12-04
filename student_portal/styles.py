@@ -85,6 +85,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .clr-status-completed { background: #257de0; color: #ffffff; border: 1px solid #257de0; }
 .clr-status-cancelled { background: #f0f2f6; color: #4a4d57; border: 1px solid #cfd4de; }
 .clr-status-no_show { background: #fde3d6; color: #8a3a10; border: 1px solid #f47230; }
+.clr-status-waitlisted { background: #f3eefc; color: #4b2c85; border: 1px dashed #9c84d6; }
 .clr-list { margin: 8px 0 0; padding-left: 18px; color: #31333f; line-height: 1.6; }
 
 /* Booking rows */

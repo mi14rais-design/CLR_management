@@ -18,7 +18,9 @@ from student_portal.constants import (
     DB_UNAVAILABLE,
     EDIT_RULE_NOTE,
     MAX_REASON_LENGTH,
+    CANCELLABLE_STATUSES,
     OPEN_STATUSES,
+    WAITLISTED,
     STATUS_LABELS,
     TYPE_LABELS,
 )
@@ -144,6 +146,8 @@ if active_resources and student["enrolled"]:
                     )
                     st.session_state["stu_feedback"] = (
                         f"Created booking #{created['id']} for {student['full_name']}."
+                        + (" It is pending approval (student equipment booking)."
+                           if created["status"] == "pending" else "")
                     )
                     st.rerun()
                 except (BookingClashError, ServiceError, PermissionDeniedError) as exc:
@@ -195,13 +199,14 @@ for b in bookings:
             "</div>"
         )
 
-        if status in OPEN_STATUSES:
+        if status in CANCELLABLE_STATUSES:
             with st.container(horizontal=True):
-                if st.button("Edit / Reschedule", key=f"adm_edit_btn_{bid}"):
+                if status in OPEN_STATUSES and st.button("Edit / Reschedule", key=f"adm_edit_btn_{bid}"):
                     st.session_state["adm_editing_id"] = bid
                     st.session_state.pop("adm_cancelling_id", None)
                     st.rerun()
-                if st.button("Cancel booking", key=f"adm_cancel_btn_{bid}"):
+                cancel_text = "Leave waiting list" if status == WAITLISTED else "Cancel booking"
+                if st.button(cancel_text, key=f"adm_cancel_btn_{bid}"):
                     st.session_state["adm_cancelling_id"] = bid
                     st.session_state.pop("adm_editing_id", None)
                     st.rerun()
@@ -253,8 +258,8 @@ for b in bookings:
                         db.reset_connection()
                         st.error(DB_UNAVAILABLE)
 
-        if cancelling_id == bid and status in OPEN_STATUSES:
-            if actions.is_late_cancellation(b["start_at"]):
+        if cancelling_id == bid and status in CANCELLABLE_STATUSES:
+            if status != WAITLISTED and actions.is_late_cancellation(b["start_at"]):
                 st.warning(
                     "Warning: this booking starts within 24 hours, so cancelling it will be recorded as a late cancellation."
                 )

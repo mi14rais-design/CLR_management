@@ -14,6 +14,7 @@ from student_portal.constants import (
     DB_UNAVAILABLE,
     MAX_REASON_LENGTH,
     OPENING_HOUR,
+    PENDING_APPROVAL_NOTE,
     RESOURCE_TYPES,
     TYPE_LABELS,
 )
@@ -145,6 +146,7 @@ if slot_valid:
                             st.session_state["avail_feedback"] = (
                                 f"Booked {r['name']} (#{created['id']}) on {search_day:%a %d %b %Y} "
                                 f"from {start_t:%H:%M} to {end_t:%H:%M}."
+                                + (f" {PENDING_APPROVAL_NOTE}" if created["status"] == "pending" else "")
                             )
                             st.rerun()
                         except BookingClashError as exc:

@@ -44,7 +44,7 @@ The **CLR Portal** (`student_portal/`) is the Streamlit frontend for students, s
   ```
 - **Re-seed the database with fresh demo data** (wipes existing rows first):
   ```powershell
-  .\.venv\Scripts\python.exe -m flask --app src init-db --seed
+  .\.venv\Scripts\python.exe -m src.cli init-db --seed --yes
   ```
 - **Run the full test suite:**
   ```powershell
@@ -58,6 +58,7 @@ The **CLR Portal** (`student_portal/`) is the Streamlit frontend for students, s
 - **Login (`student_portal/login.py`):** Sign in with University ID or email and password (`auth_service.authenticate()`), with inline empty-field checks, uniform invalid-credential errors, and clean session logout.
 - **Portal Home (`student_portal/views/home.py`):** Role-aware summary showing your role badge, University ID, department, course (for students), account status (`Enrolled` / `Withdrawn` for students; `Active account` / `Inactive account` for staff and admins), and role permissions.
 - **My Bookings (`student_portal/views/my_bookings.py`):** View and filter your own bookings (keyword, status, resource type, date range), reschedule/edit time and attendees (`booking_service.update_booking()` with conflict details and explicit notice that resource and reason cannot be changed), and cancel with a 24-hour late-cancellation warning and confirmation step.
+- **Waiting lists and approvals (from the backend):** waiting-list entries (made with the CLI's `book --waitlist`) show as **Waitlisted** in My bookings and can be left with **Leave waiting list**. Students' equipment bookings show as **Pending** until staff or an admin approves them (for now in the CLI: `approve` / `reject`). Waiting-list entries are not counted in My activity.
 - **Find Availability (`student_portal/views/availability.py`):** Search free resources by date, time window, resource type, and minimum capacity (`booking_service.find_available_resources()`), inspect daily free windows (`booking_service.free_slots()`), and create a booking directly (`booking_service.create_booking()`).
 - **My Activity (`student_portal/views/my_activity.py`):** Personal metrics (bookings, hours booked, cancellations including within-24h late cancellations, upcoming/completed/no-show counts) and visual bar charts by resource, status, and week.
 - **Students — Admin Only (`student_portal/views/students.py`):** Search student accounts, inspect a student's profile and bookings, and create, reschedule, or cancel bookings on their behalf using `auth_service` and `booking_service`.

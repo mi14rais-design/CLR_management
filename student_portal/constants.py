@@ -1,12 +1,14 @@
 """Shared constants, colours, and user-facing messages for the CLR Portal."""
 from src.constants import (
     BOOKING_STATUSES,
+    CANCELLABLE_STATUSES,
     CLOSING_HOUR,
     MAX_BOOKING_HOURS,
     MAX_REASON_LENGTH,
     OPEN_STATUSES,
     OPENING_HOUR,
     RESOURCE_TYPES,
+    WAITLISTED,
 )
 
 # Colours aligned with .streamlit/config.toml and src/dashboard/constants.py
@@ -39,11 +41,14 @@ STATUS_LABELS = {
     "cancelled": "Cancelled",
     "completed": "Completed",
     "no_show": "No-show",
+    "waitlisted": "Waitlisted",
 }
 
 # Re-exported from src.constants so UI validation stays aligned with backend rules
 BOOKING_STATUSES = BOOKING_STATUSES
-OPEN_STATUSES = OPEN_STATUSES
+OPEN_STATUSES = OPEN_STATUSES            # can be edited
+CANCELLABLE_STATUSES = CANCELLABLE_STATUSES  # can be cancelled (incl. leaving a waiting list)
+WAITLISTED = WAITLISTED
 RESOURCE_TYPES = RESOURCE_TYPES
 OPENING_HOUR = OPENING_HOUR
 CLOSING_HOUR = CLOSING_HOUR
@@ -57,6 +62,10 @@ DB_UNAVAILABLE = (
     "Cannot reach the database. Check that PostgreSQL is running and DATABASE_URL in .env is correct."
 )
 UNKNOWN_ROLE = "Your account role does not have access to this portal."
+PENDING_APPROVAL_NOTE = (
+    "Equipment bookings by students need approval: it shows as Pending until staff or an admin "
+    "confirms it, and the slot is held for you meanwhile."
+)
 EDIT_RULE_NOTE = (
     "Resource and reason cannot be changed after a booking is created "
     "(cancel and make a new booking to change them)."

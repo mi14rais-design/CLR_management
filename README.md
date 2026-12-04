@@ -4,14 +4,15 @@ A booking system for the **Campus Learning Resources (CLR)**: study rooms, compu
 loans, support sessions and group spaces. Students and staff book these resources, and staff and
 admins can see how they're being used.
 
-There are two ways to use it:
+There are three ways to use it:
 
 | | What it is | Who it's for |
 |---|---|---|
 | **Command line (CLI)** | Type commands in a terminal to log in, find free rooms, and make, change or cancel bookings | Everyone (students, staff, admins) |
+| **CLR Portal** | A web page to log in, find free resources, book, reschedule or cancel, and see your own activity (admins can also manage students' bookings). Start it with `streamlit run student_portal/app.py`; full guide in [docs/student_portal.md](docs/student_portal.md) | Everyone (students, staff, admins) |
 | **Analytics dashboard** | A web page with charts showing how busy each resource is, when people book, cancellations, no-shows and more | Staff and admins only |
 
-Both talk to the same **PostgreSQL** database, so a booking made in the terminal shows up on the dashboard straight away.
+All three talk to the same **PostgreSQL** database, so a booking made in one shows up in the others straight away.
 
 ---
 
