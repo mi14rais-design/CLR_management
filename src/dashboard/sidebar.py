@@ -57,10 +57,10 @@ def sidebar(user, pages, current_title, date_label="Date range"):
         # dates are the wrong way round, since there's nothing sensible to export.
         rows = analytics.bookings_export(conn, d_from, d_to) if d_from <= d_to else []
         st.download_button("Download data (CSV)", to_csv(rows), file_name=f"clr_bookings_{d_from}_{d_to}.csv",
-                           mime="text/csv", key="download", width="stretch", disabled=d_from > d_to)
+                           mime="text/csv", key="download", disabled=d_from > d_to)
 
         # Logging out wipes the session and reruns, which lands back on the login screen
-        if st.button("Log out", key="logout", type="tertiary"):
+        if st.button("Log out", key="logout", type="primary"):
             session.log_out()
             st.rerun()
     return d_from, d_to, (d_from, d_to) == (first, last)
