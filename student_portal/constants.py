@@ -68,6 +68,19 @@ PENDING_APPROVAL_NOTE = (
 )
 
 
+def attendees_help(capacity=None):
+    """Help text for an attendee box.
+
+    The boxes deliberately have no min/max: when a typed number is out of range,
+    Streamlit shows a warning but quietly keeps the last valid value, so the form
+    would submit a number the user never chose. Instead the booking service checks
+    1..capacity, the page shows its error, and nothing is booked.
+    """
+    if capacity is None:
+        return "From 1 up to the resource's capacity."
+    return f"From 1 up to {int(capacity)} (this resource's capacity)."
+
+
 def status_text(booking):
     """Badge text: 'Waitlisted · #2 in queue' for waiting-list entries, else the status label."""
     label = STATUS_LABELS.get(booking["status"], booking["status"])

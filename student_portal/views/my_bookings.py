@@ -12,16 +12,17 @@ from src.errors import BookingClashError, NotFoundError, PermissionDeniedError, 
 from student_portal import actions, db, queries, session
 from student_portal.constants import (
     BOOKING_STATUSES,
+    CANCELLABLE_STATUSES,
     DB_UNAVAILABLE,
     EDIT_RULE_NOTE,
-    CANCELLABLE_STATUSES,
     OPEN_STATUSES,
-    WAITLISTED,
     RESOURCE_TYPES,
     STATUS_LABELS,
+    TYPE_LABELS,
+    WAITLISTED,
+    attendees_help,
     status_note,
     status_text,
-    TYPE_LABELS,
 )
 from student_portal.roles import get_role_pages
 from student_portal.sidebar import sidebar
@@ -164,10 +165,9 @@ for b in rows:
                 new_end_t = f3.time_input("End time", value=b["end_at"].time(), step=1800, key="edit_end")
                 new_att = f4.number_input(
                     "Attendees",
-                    min_value=1,
-                    max_value=int(b["resource_capacity"]),
-                    value=min(int(b["attendees"]), int(b["resource_capacity"])),
+                    value=int(b["attendees"]),
                     step=1,
+                    help=attendees_help(b["resource_capacity"]),
                     key="edit_attendees",
                 )
                 with st.container(horizontal=True):

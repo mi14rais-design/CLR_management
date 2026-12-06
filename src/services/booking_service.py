@@ -38,6 +38,14 @@ from src.constants import (
 )
 from src.errors import BookingClashError, NotFoundError, ValidationError
 
+# Namespace for the per-resource booking lock (see _lock_resource); any fixed
+# number works, it just keeps these locks apart from other advisory locks.
+RESOURCE_LOCK_NAMESPACE = 4250
+
+# How often _write retries after PostgreSQL cancels it to break a deadlock
+MAX_WRITE_ATTEMPTS = 5
+BUSY_MESSAGE = "Several people are booking this resource right now. Please try again in a moment."
+
 # SQL condition: the booking holds its time slot (it isn't cancelled or waitlisted).
 # Built from constants only, never from user input.
 HOLDS_SLOT = "status NOT IN (" + ", ".join(f"'{s}'" for s in NON_BLOCKING_STATUSES) + ")"
@@ -142,26 +150,51 @@ def _raise_clash(conflicts):
     )
 
 
+def _lock_resource(conn, resource_id):
+    """Make bookings for one resource take turns.
+
+    Called before the clash check. The lock lasts until the transaction is
+    committed or rolled back, so a second booking for the same resource waits
+    here, then its clash check sees the first booking and it gets the normal
+    clash error. Without it, simultaneous bookings all pass the check at once
+    and the database has to sort them out, which can deadlock. Bookings for
+    other resources don't wait. The clash constraint still guards every write.
+    """
+    conn.execute("SELECT pg_advisory_xact_lock(%s, %s)", (RESOURCE_LOCK_NAMESPACE, resource_id))
+
+
 def _write(conn, sql, params, resource_id, start_at, end_at, exclude_id=None):
     """Run an INSERT/UPDATE, turning database rule violations into friendly errors.
 
     The write runs inside a savepoint: if the database rejects it, only the
     write is undone and the connection stays usable for the follow-up query.
+
+    Deadlocks: when bookings for overlapping times are saved at the same
+    instant, each can end up waiting for the other's clash check, and
+    PostgreSQL cancels one of them ("deadlock detected"). That one is undone
+    and tried again: it then goes through, or waits for the other and gets the
+    normal clash error. If it keeps happening the user is asked to try again.
     """
     conn.execute("SAVEPOINT booking_write")
-    try:
-        row = conn.execute(sql, params).fetchone()
-    except pg_errors.ExclusionViolation as exc:
-        conn.execute("ROLLBACK TO SAVEPOINT booking_write")
-        if exc.diag.constraint_name == "bookings_one_waitlist_place":
-            raise ValidationError("You are already on the waiting list for that time.") from None
-        # Someone else booked the slot between our check and the write.
-        _raise_clash(find_clashes(conn, resource_id, start_at, end_at, exclude_id))
-    except pg_errors.CheckViolation as exc:
-        conn.execute("ROLLBACK TO SAVEPOINT booking_write")
-        raise ValidationError(str(exc).split("\n")[0]) from None
+    for _attempt in range(MAX_WRITE_ATTEMPTS):
+        try:
+            row = conn.execute(sql, params).fetchone()
+        except pg_errors.DeadlockDetected:
+            conn.execute("ROLLBACK TO SAVEPOINT booking_write")
+            continue
+        except pg_errors.ExclusionViolation as exc:
+            conn.execute("ROLLBACK TO SAVEPOINT booking_write")
+            if exc.diag.constraint_name == "bookings_one_waitlist_place":
+                raise ValidationError("You are already on the waiting list for that time.") from None
+            # Someone else booked the slot between our check and the write.
+            _raise_clash(find_clashes(conn, resource_id, start_at, end_at, exclude_id))
+        except pg_errors.CheckViolation as exc:
+            conn.execute("ROLLBACK TO SAVEPOINT booking_write")
+            raise ValidationError(str(exc).split("\n")[0]) from None
+        conn.execute("RELEASE SAVEPOINT booking_write")
+        return row
     conn.execute("RELEASE SAVEPOINT booking_write")
-    return row
+    raise ValidationError(BUSY_MESSAGE)
 
 
 # ---------------------------------------------------------------------------
@@ -278,6 +311,7 @@ def create_booking(
         )
         return get_booking(conn, row["id"])
 
+    _lock_resource(conn, resource_id)
     conflicts = find_clashes(conn, resource_id, start_at, end_at)
     if conflicts:
         if not waitlist:
@@ -383,6 +417,7 @@ def update_booking(conn, booking_id, *, start_at=None, end_at=None, attendees=No
     validate_times(new_start, new_end, (now or datetime.now()) if times_changed else None)
     _check_attendees(_get_resource(conn, current["resource_id"]), new_attendees)
 
+    _lock_resource(conn, current["resource_id"])
     conflicts = find_clashes(conn, current["resource_id"], new_start, new_end, exclude_id=booking_id)
     if conflicts:
         _raise_clash(conflicts)
@@ -449,6 +484,7 @@ def set_status(conn, booking_id, status, now=None):
     if status == WAITLISTED:
         raise ValidationError("Bookings join the waiting list when they are made (book --waitlist).")
     current = get_booking(conn, booking_id)
+    _lock_resource(conn, current["resource_id"])
     row = _write(
         conn,
         "UPDATE bookings SET status = %s WHERE id = %s RETURNING *",
@@ -495,6 +531,7 @@ def promote_waitlist(conn, resource_id, start_at, end_at, now=None):
     every promotion.
     """
     now = now or datetime.now()
+    _lock_resource(conn, resource_id)
     waiting = conn.execute(
         """
         SELECT b.id, b.start_at, b.end_at, u.role, u.enrolled, r.resource_type, r.is_active

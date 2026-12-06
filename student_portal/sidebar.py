@@ -1,8 +1,14 @@
-"""Shared sidebar for the CLR Portal, matching CLR Analytics layout and styling."""
+"""Shared sidebar for the CLR Portal, matching CLR Analytics layout and styling.
+
+Staff and admins also get a link to the separate CLR Analytics dashboard
+(ANALYTICS_URL in .env), which opens in a new tab with its own login.
+"""
 from html import escape
 
 import streamlit as st
 
+from src import config
+from src.constants import DASHBOARD_ROLES
 from student_portal import db, queries, session
 from student_portal.constants import ROLE_LABELS
 
@@ -40,6 +46,15 @@ def sidebar(user, pages, current_title):
                 f".st-key-nav_{current_idx} [data-testid=stPageLink-NavLink] p {{ font-weight:600; }}"
                 f"</style>"
             )
+
+        if user["role"] in DASHBOARD_ROLES:
+            with st.container(key="nav_analytics"):
+                st.page_link(
+                    config.analytics_url(),
+                    label="Analytics dashboard",
+                    icon=":material/open_in_new:",
+                    help="Opens CLR Analytics in a new tab. Log in there with the same university ID and password.",
+                )
 
         st.divider()
 

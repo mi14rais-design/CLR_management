@@ -4,12 +4,10 @@ import psycopg
 import streamlit as st
 
 from src.dashboard import db, session
+from src.constants import DASHBOARD_ROLES  # roles allowed to see analytics
 from src.dashboard.constants import BAD_LOGIN, DB_UNAVAILABLE, STUDENT_REFUSED
 from src.errors import AuthenticationError
 from src.services import auth_service
-
-# Roles that are allowed to see analytics
-DASHBOARD_ROLES = ("staff", "admin")
 
 
 # Shows the login form and, if the details check out, logs the user in.

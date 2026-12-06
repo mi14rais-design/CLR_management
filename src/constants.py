@@ -6,6 +6,9 @@ schema.sql (a test checks this). Change business rules here, in one place.
 
 ROLES = ("student", "staff", "admin")
 
+# Roles that can open the analytics dashboard
+DASHBOARD_ROLES = ("staff", "admin")
+
 RESOURCE_TYPES = (
     "study_room",
     "computer_lab",

@@ -14,16 +14,17 @@ from src.services import auth_service
 from src.services import resource_service as rs
 from student_portal import actions, db, queries, session
 from student_portal.constants import (
+    CANCELLABLE_STATUSES,
     CLOSING_HOUR,
     DB_UNAVAILABLE,
     EDIT_RULE_NOTE,
     MAX_REASON_LENGTH,
-    CANCELLABLE_STATUSES,
     OPEN_STATUSES,
+    TYPE_LABELS,
     WAITLISTED,
+    attendees_help,
     status_note,
     status_text,
-    TYPE_LABELS,
 )
 from student_portal.roles import get_role_pages
 from student_portal.sidebar import sidebar
@@ -120,7 +121,7 @@ if active_resources and student["enrolled"]:
                 ),
                 key="adm_new_resource",
             )
-            new_att = r2.number_input("Attendees", min_value=1, max_value=100, value=1, step=1, key="adm_new_att")
+            new_att = r2.number_input("Attendees", value=1, step=1, help=attendees_help(), key="adm_new_att")
             t1, t2, t3 = st.columns([1.2, 1, 1])
             new_day = t1.date_input("Date", value=default_day, min_value=date.today(), format="DD/MM/YYYY", key="adm_new_date")
             new_start_t = t2.time_input("Start time", value=time(10, 0), step=1800, key="adm_new_start")
@@ -223,10 +224,9 @@ for b in bookings:
                 e_end = f3.time_input("End time", value=b["end_at"].time(), step=1800, key="adm_edit_end")
                 e_att = f4.number_input(
                     "Attendees",
-                    min_value=1,
-                    max_value=int(b["resource_capacity"]),
-                    value=min(int(b["attendees"]), int(b["resource_capacity"])),
+                    value=int(b["attendees"]),
                     step=1,
+                    help=attendees_help(b["resource_capacity"]),
                     key="adm_edit_attendees",
                 )
                 with st.container(horizontal=True):

@@ -19,6 +19,7 @@ from student_portal.constants import (
     RESOURCE_TYPES,
     TYPE_LABELS,
     WAITLISTED,
+    attendees_help,
 )
 from student_portal.roles import get_role_pages
 from student_portal.sidebar import sidebar
@@ -115,10 +116,9 @@ if slot_valid:
                         f1, f2 = st.columns([1, 2])
                         attendees = f1.number_input(
                             "Attendees",
-                            min_value=1,
-                            max_value=int(r["capacity"]),
                             value=min(int(min_cap), int(r["capacity"])),
                             step=1,
+                            help=attendees_help(r["capacity"]),
                             key="new_attendees",
                         )
                         reason = f2.text_input(
@@ -211,10 +211,9 @@ if slot_valid:
                         w1, w2 = st.columns([1, 2])
                         wait_attendees = w1.number_input(
                             "Attendees",
-                            min_value=1,
-                            max_value=int(r["capacity"]),
                             value=min(int(min_cap), int(r["capacity"])),
                             step=1,
+                            help=attendees_help(r["capacity"]),
                             key="wait_attendees",
                         )
                         wait_reason = w2.text_input("Reason (optional)", max_chars=MAX_REASON_LENGTH, key="wait_reason")

@@ -6,10 +6,12 @@ the test resources and users here ARE committed, then deleted again when each
 test finishes (even if it fails). They are all named TEST-RACE and booked in
 December 2099, so they never mix with the seed data.
 
-What is being proved: both users can pass the Python clash check (neither can
-see the other's unsaved booking), yet the database's bookings_no_clash rule
-still lets exactly one booking through, and the loser gets the normal
-BookingClashError rather than a database error.
+What is being proved: however the bookings arrive, exactly one gets the slot
+and every other user gets the normal BookingClashError, never a database
+error such as "deadlock detected". Bookings for one resource take turns (a
+per-resource lock in booking_service), so the second waits for the first to
+finish and its clash check then sees the first booking; the database's
+bookings_no_clash rule stays as the safety net.
 """
 import threading
 import time
@@ -113,14 +115,13 @@ def wait_until_blocked(watcher, conn, timeout=10):
 
 
 def test_second_booking_waits_then_gets_a_friendly_clash_error(race):
-    """A saves but hasn't committed; B's insert waits; A commits; B is refused."""
+    """A saves but hasn't committed; B waits; A commits; B is refused."""
     a, b = connect(), connect()
     watcher = psycopg.connect(DATABASE_URL, row_factory=dict_row, autocommit=True)
     try:
         first = book(a, race["students"][0], race["room"])  # saved, not yet committed
 
-        # B can't see A's unsaved booking, so its Python check passes and it
-        # reaches the INSERT, where the database makes it wait for A
+        # B has to wait for A (same resource) before it can check for clashes
         thread, outcome = run_in_thread(lambda: book(b, race["students"][1], race["room"]))
         wait_until_blocked(watcher, b)
 

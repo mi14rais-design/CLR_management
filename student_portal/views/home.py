@@ -23,7 +23,7 @@ ROLE_PERMISSIONS = {
         "Staff account access",
         [
             "Manage your own resource bookings and check live availability across campus.",
-            "Use the separate CLR Analytics dashboard for campus-wide reporting and CSV exports.",
+            "Open the CLR Analytics dashboard from the sidebar for campus-wide reporting and CSV exports.",
             "Student-behalf booking management is restricted to admin accounts by backend access rules.",
         ],
     ),
@@ -33,7 +33,7 @@ ROLE_PERMISSIONS = {
             "Manage your own bookings and check resource availability across all departments.",
             "Admin tools: view user lists and manage bookings across student and staff accounts.",
             "Approve or reject pending bookings (such as students' equipment requests) on the Approvals page.",
-            "Full access to both the CLR Portal and CLR Analytics dashboard.",
+            "Full access to both the CLR Portal and the CLR Analytics dashboard (link in the sidebar).",
         ],
     ),
 }

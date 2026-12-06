@@ -9,6 +9,7 @@ All test data is in December 2099 on TEST resources and is rolled back.
 from datetime import date, datetime
 
 import pytest
+from psycopg import errors as pg_errors
 
 from src.errors import BookingClashError, NotFoundError, ValidationError
 from src.services import booking_service as bs
@@ -162,6 +163,37 @@ def test_database_clash_is_translated_and_connection_stays_usable(conn, book, id
         )
     assert [c["id"] for c in excinfo.value.conflicts] == [first["id"]]
     assert bs.get_booking(conn, first["id"])["id"] == first["id"]  # still usable
+
+
+class DeadlockingConnection:
+    """Wraps the test connection; the first `times` INSERTs fail with the error
+    PostgreSQL raises when it cancels one side of a deadlock."""
+
+    def __init__(self, conn, times):
+        self.conn, self.times = conn, times
+
+    def execute(self, sql, *args):
+        if self.times and sql.lstrip().upper().startswith("INSERT"):
+            self.times -= 1
+            raise pg_errors.DeadlockDetected("deadlock detected")
+        return self.conn.execute(sql, *args)
+
+
+def test_booking_cancelled_by_a_deadlock_is_retried(conn, ids):
+    """Two overlapping bookings saved at the same instant can deadlock; the one
+    PostgreSQL cancels is tried again instead of failing with a raw error."""
+    b = bs.create_booking(DeadlockingConnection(conn, times=2), user_id=ids["student"],
+                          resource_id=ids["room"], start_at=at(10), end_at=at(11), now=NOW)
+    assert bs.get_booking(conn, b["id"])["status"] == "confirmed"
+
+
+def test_repeated_deadlocks_ask_the_user_to_try_again(conn, ids):
+    with pytest.raises(ValidationError, match="Please try again"):
+        bs.create_booking(DeadlockingConnection(conn, times=bs.MAX_WRITE_ATTEMPTS), user_id=ids["student"],
+                          resource_id=ids["room"], start_at=at(10), end_at=at(11), now=NOW)
+    assert bs.find_clashes(conn, ids["room"], at(10), at(11)) == []   # nothing was saved
+    assert bs.get_booking(conn, bs.create_booking(conn, user_id=ids["student"], resource_id=ids["room"],
+                                                  start_at=at(10), end_at=at(11), now=NOW)["id"])  # still usable
 
 
 # ---------------------------------------------------------------- read
