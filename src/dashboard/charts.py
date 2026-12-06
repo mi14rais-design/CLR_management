@@ -46,7 +46,10 @@ section[data-testid="stSidebar"] { width: 280px !important; min-width: 280px !im
 [data-testid="stSidebar"] [data-testid="stDateInputCalendarButton"] { display: none; }
 [data-testid="stSidebar"] [data-testid="stDateInputFieldsScroller"] > div > div > div { padding: 8px 8px; }
 .st-key-download button { background: #fff; border: 1px solid #d9cfe5; }
-.st-key-logout button { color: #5e5368; justify-content: flex-start; padding-left: 12px; }
+.st-key-logout button { background: transparent !important; border: 0 !important; justify-content: flex-start; padding-left: 12px; }
+.st-key-logout button p, .st-key-logout button div { color: #5e5368 !important; }
+.st-key-logout button:hover { background: #fff !important; }
+.st-key-logout button:hover p, .st-key-logout button:hover div { color: #3c1053 !important; }
 
 /* Panels and figure cards */
 .clr-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
