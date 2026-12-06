@@ -44,7 +44,7 @@ if st.session_state.get("resource_id") not in {r["id"] for r in buttons}:
     st.session_state["resource_id"] = analytics.default_resource(stats)["id"]
 
 # The CSS in charts.py turns this container into a wrapping grid of buttons
-with st.container(key="res_grid"):
+with st.container(key="res_grid", horizontal=True):
     for r in buttons:
         selected = r["id"] == st.session_state["resource_id"]
         # Bold name on the first line, type and booking count underneath
@@ -101,7 +101,7 @@ with st.container(border=True, key="timeline_panel"):
     # Title on the left, the five day buttons on the right
     head_left, head_right = st.columns([1, 2], vertical_alignment="center")
     head_left.html('<div class="clr-panel-title">Day timeline</div>')
-    with head_right.container(key="day_row"):
+    with head_right.container(key="day_row", horizontal=True):
         for i, d in enumerate(days):
             if st.button(fmt.day_button(d), key=f"day_{i}"):
                 st.session_state["timeline_day"] = d
