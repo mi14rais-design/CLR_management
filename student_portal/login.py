@@ -1,4 +1,4 @@
-"""Login screen for the CLR Portal.
+"""Login screen for BookMySpace.
 
 Reuses src.services.auth_service.authenticate() so university ID/email lookup
 and Werkzeug scrypt password verification stay identical across CLI, analytics
@@ -19,7 +19,7 @@ def login_screen():
     st.html(LOGIN_PAGE_CSS)
     st.html(
         '<div class="clr-login-head">'
-        '<div class="clr-login-title">CLR Portal</div>'
+        '<div class="clr-login-title">BookMySpace</div>'
         '<div class="clr-login-sub">'
         "Campus Learning Resources · Sign in with your university ID or email and password."
         "</div></div>"

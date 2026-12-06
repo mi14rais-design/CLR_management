@@ -1,4 +1,4 @@
-"""Database connection helpers for the CLR Portal.
+"""Database connection helpers for BookMySpace.
 
 Uses DATABASE_URL from .env (see src/config.py).
 Connections open with autocommit=True so read queries never leave idle

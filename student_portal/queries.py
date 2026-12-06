@@ -1,4 +1,4 @@
-"""Parameterised read-only queries for the CLR Portal.
+"""Parameterised read-only queries for BookMySpace.
 
 All student-scoped queries require `user_id` from the authenticated session,
 never from URL parameters or arbitrary page inputs. Admin student-management

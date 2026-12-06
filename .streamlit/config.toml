@@ -1,4 +1,4 @@
-# Theme for the CLR Analytics dashboard (Warwick purple theme).
+# Theme for BookMySpace and its analytics dashboard (Warwick purple theme).
 [theme]
 base = "light"
 primaryColor = "#5b2d8e"

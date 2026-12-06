@@ -26,6 +26,6 @@ def database_url():
 
 
 def analytics_url():
-    """The analytics dashboard's address, for the link in the CLR Portal."""
+    """The analytics dashboard's address, for the link in BookMySpace."""
     load_env()
     return os.environ.get("ANALYTICS_URL", DEFAULT_ANALYTICS_URL)

@@ -1,4 +1,4 @@
-"""CLR Portal: too many attendees must be refused, never quietly changed.
+"""BookMySpace: too many attendees must be refused, never quietly changed.
 
 The attendee boxes used to have max_value=capacity. Streamlit then shows a
 warning for a bigger number but submits the last valid value instead, so

@@ -23,7 +23,7 @@ def sidebar(user, pages, current_title, date_label="Date range"):
         # App name, then a card with the user's initials, name, role and department
         card = analytics.user_card(conn, user["id"])
         st.html(
-            '<div class="clr-app">CLR Analytics</div><div class="clr-sub">Campus Learning Resources</div>'
+            '<div class="clr-app">BookMySpace Analytics</div><div class="clr-sub">Campus Learning Resources</div>'
             f'<div class="clr-user" style="margin-top:20px">'
             f'<div class="clr-avatar">{escape(fmt.initials(card["full_name"]))}</div>'
             f'<div><div class="clr-user-name">{escape(card["full_name"])}</div>'

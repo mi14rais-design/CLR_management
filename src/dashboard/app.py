@@ -1,4 +1,4 @@
-"""Entry point for the CLR Analytics dashboard.
+"""Entry point for the BookMySpace analytics dashboard.
 
 Run it from the project root with:  streamlit run src/dashboard/app.py
 
@@ -15,7 +15,7 @@ from src.dashboard.constants import DB_UNAVAILABLE
 from src.dashboard.login import login_screen
 from src.dashboard.roles import ROLE_PAGES
 
-st.set_page_config(page_title="CLR Analytics", layout="wide")
+st.set_page_config(page_title="BookMySpace Analytics", layout="wide")
 st.html(GLOBAL_CSS)   # shared styling for every page
 
 user = session.current_user()

@@ -1,4 +1,4 @@
-"""Write operations for the CLR Portal, enforcing backend auth and booking rules.
+"""Write operations for BookMySpace, enforcing backend auth and booking rules.
 
 Every mutating action checks `src.services.auth_service` permissions first, calls
 `src.services.booking_service` inside `db.transaction(conn)`, and never leaves

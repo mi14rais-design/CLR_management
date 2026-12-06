@@ -1,6 +1,6 @@
-"""Shared sidebar for the CLR Portal, matching CLR Analytics layout and styling.
+"""Shared sidebar for BookMySpace, matching the analytics dashboard's layout and styling.
 
-Staff and admins also get a link to the separate CLR Analytics dashboard
+Staff and admins also get a link to the separate BookMySpace analytics dashboard
 (ANALYTICS_URL in .env), which opens in a new tab with its own login.
 """
 from html import escape
@@ -23,7 +23,7 @@ def sidebar(user, pages, current_title):
 
     with st.sidebar:
         st.html(
-            '<div class="clr-app">CLR Portal</div>'
+            '<div class="clr-app">BookMySpace</div>'
             '<div class="clr-sub">Campus Learning Resources</div>'
             '<div class="clr-user" style="margin-top:20px">'
             f'<div class="clr-avatar">{escape(queries.initials(full_name))}</div>'
@@ -53,7 +53,7 @@ def sidebar(user, pages, current_title):
                     config.analytics_url(),
                     label="Analytics dashboard",
                     icon=":material/open_in_new:",
-                    help="Opens CLR Analytics in a new tab. Log in there with the same university ID and password.",
+                    help="Opens the BookMySpace analytics dashboard in a new tab. Log in there with the same university ID and password.",
                 )
 
         st.divider()

@@ -1,8 +1,8 @@
-"""Shared CSS matching the CLR Analytics dashboard design and accessibility rules."""
+"""Shared CSS matching the BookMySpace analytics dashboard design and accessibility rules."""
 
 GLOBAL_CSS = """
 <style>
-/* Sidebar: 280px wide, matching CLR Analytics spacing and colours */
+/* Sidebar: 280px wide, matching the analytics dashboard's spacing and colours */
 section[data-testid="stSidebar"] { width: 280px !important; min-width: 280px !important; }
 [data-testid="stSidebarUserContent"] { padding: 32px 24px !important; }
 [data-testid="stSidebarHeader"] { display: none; }
@@ -94,7 +94,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .clr-booking-meta { font-size: 14px; color: #5e5368; margin-top: 4px; line-height: 1.5; }
 .clr-empty { background: #f1ebf8; color: #3c1053; padding: 14px 16px; border-radius: 8px; font-size: 14px; }
 
-/* Activity charts (matching CLR Analytics) */
+/* Activity charts (matching the analytics dashboard) */
 .clr-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 16px; }
 @media (max-width: 900px) { .clr-grid2 { grid-template-columns: 1fr; } }
 .clr-bars { display: flex; flex-direction: column; gap: 10px; font-size: 14px; }

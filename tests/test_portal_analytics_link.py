@@ -1,4 +1,4 @@
-"""CLR Portal: staff and admins get a sidebar link to the analytics dashboard.
+"""BookMySpace: staff and admins get a sidebar link to the analytics dashboard.
 
 The dashboard is a separate app (its own login), so the link is external and
 opens in a new tab. Its address comes from ANALYTICS_URL in .env.

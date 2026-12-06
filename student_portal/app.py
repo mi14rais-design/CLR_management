@@ -20,7 +20,7 @@ from student_portal.login import login_screen  # noqa: E402
 from student_portal.roles import get_role_pages  # noqa: E402
 from student_portal.styles import GLOBAL_CSS  # noqa: E402
 
-st.set_page_config(page_title="CLR Portal", layout="wide")
+st.set_page_config(page_title="BookMySpace", layout="wide")
 st.html(GLOBAL_CSS)
 
 user = session.current_user()

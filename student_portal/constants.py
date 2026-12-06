@@ -1,4 +1,4 @@
-"""Shared constants, colours, and user-facing messages for the CLR Portal."""
+"""Shared constants, colours, and user-facing messages for BookMySpace."""
 from src.constants import (
     BOOKING_STATUSES,
     CANCELLABLE_STATUSES,

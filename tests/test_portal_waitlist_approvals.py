@@ -1,4 +1,4 @@
-"""CLR Portal: waiting lists and admin approvals.
+"""BookMySpace: waiting lists and admin approvals.
 
 - Find availability offers "Join waiting list" for resources taken at the
   chosen time; joining shows your place in the queue. Waiting-list entries

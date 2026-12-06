@@ -9,7 +9,7 @@ There are three ways to use it:
 | | What it is | Who it's for |
 |---|---|---|
 | **Command line (CLI)** | Type commands in a terminal to log in, find free rooms, and make, change or cancel bookings | Everyone (students, staff, admins) |
-| **CLR Portal** | A web page to log in, find free resources, book, reschedule or cancel, and see your own activity (admins can also manage students' bookings). Start it with `streamlit run student_portal/app.py`; full guide in [docs/student_portal.md](docs/student_portal.md). Staff and admins get a sidebar link to the analytics dashboard | Everyone (students, staff, admins) |
+| **BookMySpace** | A web page to log in, find free resources, book, reschedule or cancel, and see your own activity (admins can also manage students' bookings). Start it with `streamlit run student_portal/app.py`; full guide in [docs/student_portal.md](docs/student_portal.md). Staff and admins get a sidebar link to the analytics dashboard | Everyone (students, staff, admins) |
 | **Analytics dashboard** | A web page with charts showing how busy each resource is, when people book, cancellations, no-shows and more | Staff and admins only |
 
 All three talk to the same **PostgreSQL** database, so a booking made in one shows up in the others straight away.
@@ -81,7 +81,7 @@ SECRET_KEY=any-long-random-text
   `postgresql://yourname@localhost:5432/clr`).
 - `SECRET_KEY` is used to sign your CLI login so nobody can fake it. Any long random text works.
 - `ANALYTICS_URL` (optional) is where the analytics dashboard runs, for the **Analytics dashboard**
-  link that staff and admins see in the CLR Portal's sidebar. It defaults to `http://localhost:8502`,
+  link that staff and admins see in BookMySpace's sidebar. It defaults to `http://localhost:8502`,
   which matches `streamlit run src/dashboard/app.py --server.port 8502`.
 
 **Step 5: Build the tables and load the demo data.**

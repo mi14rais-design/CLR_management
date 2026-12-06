@@ -17,7 +17,7 @@ def login_screen():
         st.markdown(STUDENT_REFUSED)
         st.stop()
 
-    st.title("CLR Analytics")
+    st.title("BookMySpace Analytics")
     st.caption("Campus Learning Resources · staff and admin login")
     # A form means nothing is checked until the button is pressed
     with st.form("login"):

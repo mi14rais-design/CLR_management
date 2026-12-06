@@ -1,4 +1,4 @@
-"""Role-to-page routing map for the CLR Portal."""
+"""Role-to-page routing map for BookMySpace."""
 from types import SimpleNamespace
 
 import streamlit as st
