@@ -95,7 +95,7 @@ status_scale = max((c for _, c, _ in status_items), default=1)
 status_bars = []
 status_colours = {
     "Upcoming / Open": BLUE,
-    "Completed": "#1b64be",
+    "Completed": "#5b2d8e",
     "Cancelled": MUTED,
     "No-show": ORANGE,
 }

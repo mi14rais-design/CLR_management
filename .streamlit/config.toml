@@ -1,10 +1,10 @@
-# Theme for the CLR Analytics dashboard (Streamlit's light theme with the design's colours).
+# Theme for the CLR Analytics dashboard (Warwick purple theme).
 [theme]
 base = "light"
-primaryColor = "#ff4b4b"
+primaryColor = "#5b2d8e"
 backgroundColor = "#ffffff"
-secondaryBackgroundColor = "#f0f2f6"
-textColor = "#31333f"
+secondaryBackgroundColor = "#f1ecf6"
+textColor = "#2d1a3d"
 font = "sans serif"
 
 [client]

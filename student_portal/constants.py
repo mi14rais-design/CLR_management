@@ -12,12 +12,12 @@ from src.constants import (
 )
 
 # Colours aligned with .streamlit/config.toml and src/dashboard/constants.py
-BLUE = "#257de0"
+BLUE = "#5b2d8e"
 ORANGE = "#f47230"
-MUTED = "#5c5f6b"
+MUTED = "#5e5368"
 ACCENT = "#ff4b4b"
-TEXT = "#31333f"
-BORDER = "#e6e9ef"
+TEXT = "#2d1a3d"
+BORDER = "#e7e0ef"
 
 LATE_CANCEL_HOURS = 24  # matches src/dashboard/constants.py
 

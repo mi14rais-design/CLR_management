@@ -108,8 +108,8 @@ with st.container(border=True, key="timeline_panel"):
                 st.rerun()
     day = st.session_state["timeline_day"]
     # Colour the selected day's button dark (its key tells us which one it is)
-    st.html(f'<style>.st-key-day_{days.index(day)} button {{ background:#31333f; color:#fff; border-color:#31333f; }}</style>')
-    st.markdown('<span style="font-size:14px;color:#5c5f6b">Hover over or click a booking to see who booked it.</span>',
+    st.html(f'<style>.st-key-day_{days.index(day)} button {{ background:#2d1a3d; color:#fff; border-color:#2d1a3d; }}</style>')
+    st.markdown('<span style="font-size:14px;color:#5e5368">Hover over or click a booking to see who booked it.</span>',
                 unsafe_allow_html=True)
 
     bookings = analytics.day_timeline(conn, res["id"], day)

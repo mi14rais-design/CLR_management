@@ -25,16 +25,16 @@ BAD_RANGE = "The 'from' date must be on or before the 'to' date."
 DB_UNAVAILABLE = "Cannot reach the database. Check that PostgreSQL is running and DATABASE_URL in .env is correct."
 
 # Chart colours from the design
-BLUE = "#257de0"
+BLUE = "#5b2d8e"
 ORANGE = "#f47230"
-LIGHT_BLUE = "#9dc8f7"
-MUTED = "#5c5f6b"
+LIGHT_BLUE = "#b9a0d9"
+MUTED = "#5e5368"
 ACCENT = "#ff4b4b"
-HEAT_RAMP = ("#f4f8fe", "#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#1b64be", "#0e3d7e")
+HEAT_RAMP = ("#f7f3fb", "#e0d3f0", "#b9a0d9", "#a888cf", "#8559b5", "#5b2d8e", "#3c1053")
 # Timeline bar and pop-up pill colours for each status: (fill, border, text)
 STATUS_STYLE = {
-    "completed": ("#257de0", "#257de0", "#ffffff"),
-    "confirmed": ("#cce3fd", "#257de0", "#0e3d7e"),
+    "completed": ("#5b2d8e", "#5b2d8e", "#ffffff"),
+    "confirmed": ("#e0d3f0", "#5b2d8e", "#3c1053"),
     "pending": ("#fff3c4", "#c98a00", "#6b4a00"),
     "no_show": ("#fde3d6", "#f47230", "#8a3a10"),
 }
